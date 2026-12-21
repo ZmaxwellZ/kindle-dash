@@ -1,0 +1,15 @@
+# 运行时产物，不进仓库
+out/
+last_good.json
+*.log
+*.log.err
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 系统
+.DS_Store
+Thumbs.db

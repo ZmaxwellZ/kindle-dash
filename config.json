@@ -1,0 +1,17 @@
+{
+  "city": "西安",
+  "latitude": 34.3416,
+  "longitude": 108.9398,
+  "refresh_seconds": 300,
+  "port": 8000,
+  "countdowns": [
+    { "name": "元旦", "date": "2027-01-01" },
+    { "name": "春节", "date": "2027-02-06" }
+  ],
+  "rss": [
+    "https://rsshub.ktachibana.party/36kr/newsflashes",
+    "https://rsshub.woodland.cafe/36kr/newsflashes",
+    "https://rsshub.rssforever.com/36kr/newsflashes",
+    "https://www.ithome.com/rss/"
+  ]
+}
