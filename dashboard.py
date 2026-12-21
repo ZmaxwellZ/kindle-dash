@@ -211,7 +211,12 @@ def wrap(draw, text, fnt, max_w):
     return lines
 
 
-def render(cfg, data):
+# 时钟区（大时间 + 日期 + 分隔线）在整张 600x800 里占据的像素高度。
+# --no-clock 模式会把这一段裁掉，交给网页用 HTML 实时显示。
+CLOCK_CROP_TOP = 176
+
+
+def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     img = Image.new("L", (W, H), 255)
     d = ImageDraw.Draw(img)
     now = data["time"]
@@ -347,14 +352,16 @@ def render(cfg, data):
     d.text((W // 2, H - 34), note, font=font(16), fill=120, anchor="ma")
 
     os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, "dashboard.png")
+    if not with_clock:
+        img = img.crop((0, CLOCK_CROP_TOP, W, H))
+    path = os.path.join(OUT_DIR, out_name)
     img.save(path, "PNG", optimize=True)
     return path
 
 
-def build(cfg, verbose=True):
+def build(cfg, verbose=True, with_clock=True, out_name="dashboard.png"):
     data = collect(cfg)
-    path = render(cfg, data)
+    path = render(cfg, data, with_clock=with_clock, out_name=out_name)
     if verbose:
         stamp = data["time"].strftime("%H:%M:%S")
         errs = "; ".join(data.get("errors", []))
@@ -397,17 +404,19 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     cfg = json.load(open(os.path.join(BASE, "config.json"), encoding="utf-8"))
+    # --no-clock：不画时钟，输出 600x624 的图，时钟交给网页 HTML 实时显示
+    with_clock = "--no-clock" not in sys.argv
     if "--once" in sys.argv:
-        build(cfg)
+        build(cfg, with_clock=with_clock)
         return
 
-    build(cfg)
+    build(cfg, with_clock=with_clock)
 
     def loop():
         while True:
             time.sleep(cfg["refresh_seconds"])
             try:
-                build(cfg)
+                build(cfg, with_clock=with_clock)
             except Exception as exc:
                 print("渲染失败:", exc, flush=True)
 

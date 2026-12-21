@@ -40,7 +40,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: 渲染看板
-        run: python dashboard.py --once
+        run: python dashboard.py --once --no-clock
 
       - name: 组装静态站点
         run: python make_site.py
