@@ -1,0 +1,72 @@
+name: 渲染并发布 Kindle 看板
+
+# 说明：
+# - 每 10 分钟渲染一次。Pages 的内容缓存固定 10 分钟，跑得比这更勤没有意义，
+#   还可能撞上 Pages 每小时的发布次数限制。想更密就把下面的 cron 改成 */5。
+# - 用 Actions 工件直接发布，不往仓库提交图片，仓库体积不会膨胀。
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write      # 每日保活提交用
+  pages: write
+  id-token: write
+
+concurrency:
+  group: kindle-dashboard-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安装依赖
+        run: pip install -r requirements.txt
+
+      - name: 渲染看板
+        run: python dashboard.py --once
+
+      - name: 组装静态站点
+        run: python make_site.py
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      # GitHub 会在仓库 60 天无提交后自动停用定时任务，每天留一行记录防止被停
+      - name: 每日保活提交
+        run: |
+          today=$(date -u +%F)
+          if [ "$(tail -n1 .keepalive 2>/dev/null)" = "$today" ]; then
+            echo "今天已保活，跳过"
+            exit 0
+          fi
+          echo "$today" >> .keepalive
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "keepalive $today" || exit 0
+          git pull --rebase --autostash origin main || true
+          git push || echo "保活提交失败（不影响看板）"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

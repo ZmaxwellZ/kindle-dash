@@ -1,5 +1,6 @@
 # 运行时产物，不进仓库
 out/
+dist/
 last_good.json
 *.log
 *.log.err
