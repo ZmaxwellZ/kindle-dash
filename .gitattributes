@@ -1,0 +1,9 @@
+# 统一换行符，避免 Windows 下提交把 .keepalive 写成 CRLF 导致保活逻辑反复提交
+* text=auto
+.keepalive text eol=lf
+*.yml text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.otf binary
+*.png binary

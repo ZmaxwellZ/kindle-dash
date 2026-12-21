@@ -49,7 +49,8 @@ jobs:
       - name: 每日保活提交
         run: |
           today=$(date -u +%F)
-          if [ "$(tail -n1 .keepalive 2>/dev/null)" = "$today" ]; then
+          last=$(tail -n1 .keepalive 2>/dev/null | tr -d '\r')
+          if [ "$last" = "$today" ]; then
             echo "今天已保活，跳过"
             exit 0
           fi
