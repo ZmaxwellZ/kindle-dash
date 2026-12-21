@@ -46,19 +46,46 @@ html,body{{margin:0;padding:0;background:#fff;}}
 (function(){{
   var W=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
   var t=document.getElementById('t'),d=document.getElementById('d'),p=document.getElementById('p');
-  var last='';
+  var last='', off=0;
+  var TZ=8;  // 北京时间 = UTC+8
+
   function pad(n){{return n<10?'0'+n:''+n;}}
+  // Kindle 浏览器报的是 UTC，且设备时钟可能跑偏：
+  // 先按服务器 Date 头校正时间，再统一用 UTC 分量 +8 小时算北京时间，完全不看设备时区
+  function bjDate(){{return new Date((new Date()).getTime()+off+TZ*3600000);}}
+
   function tick(){{
-    var n=new Date();
-    var s=pad(n.getHours())+':'+pad(n.getMinutes());
+    var n=bjDate();
+    var s=pad(n.getUTCHours())+':'+pad(n.getUTCMinutes());
     if(s!==last){{
       last=s;
       t.innerHTML=s;
-      d.innerHTML=n.getFullYear()+'年'+(n.getMonth()+1)+'月'+n.getDate()+'日  '+W[n.getDay()];
+      d.innerHTML=n.getUTCFullYear()+'年'+(n.getUTCMonth()+1)+'月'+n.getUTCDate()+'日  '+W[n.getUTCDay()];
     }}
   }}
+
+  // Kindle 的亚马逊服务已停，设备自身时钟常常跑偏。
+  // 这里读服务器响应头里的 Date，算出与服务器的偏差，之后按偏差本地走字。
+  function sync(){{
+    try{{
+      var x=new XMLHttpRequest();
+      x.open('GET','tick.txt?_='+(new Date()).getTime(),true);
+      x.onreadystatechange=function(){{
+        if(x.readyState!==4) return;
+        var hdr=x.getResponseHeader('Date');
+        if(hdr){{
+          var server=Date.parse(hdr);
+          if(!isNaN(server)) {{ off=server-(new Date()).getTime(); last=''; tick(); }}
+        }}
+      }};
+      x.send(null);
+    }}catch(e){{}}
+  }}
+
   tick();
+  sync();
   setInterval(tick,5000);
+  setInterval(sync,600000);
   // 每次重载都换地址取图，绕开 Pages 的 10 分钟缓存
   p.src='dashboard.png?v='+(new Date()).getTime();
 }})();
@@ -86,6 +113,9 @@ def main():
     shutil.copy(src, os.path.join(DIST, "dashboard.png"))
     with open(os.path.join(DIST, "index.html"), "w", encoding="utf-8") as f:
         f.write(HTML.format(refresh=refresh, clock_h=CLOCK_BLOCK_H - 10, img_h=h))
+    # 给页面对时用的小文件，页面只关心它的响应头 Date
+    with open(os.path.join(DIST, "tick.txt"), "w", encoding="utf-8") as f:
+        f.write("ok\n")
 
     print("站点已生成: %s  图片 %dx%d + 时钟区 %dpx = %d  刷新 %ds"
           % (DIST, w, h, CLOCK_BLOCK_H, h + CLOCK_BLOCK_H, refresh))
