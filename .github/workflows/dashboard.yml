@@ -21,6 +21,10 @@ concurrency:
   group: kindle-dashboard-pages
   cancel-in-progress: false
 
+# GitHub 的服务器是 UTC 时区，不设这个，看板上的时钟会比北京时间慢 8 小时
+env:
+  TZ: Asia/Shanghai
+
 jobs:
   build:
     runs-on: ubuntu-latest
