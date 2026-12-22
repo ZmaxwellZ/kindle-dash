@@ -263,12 +263,16 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
                        font=font(16), fill=115, anchor="ma")
                 d.text((cx2, y + 18), day["desc"], font=font(20, True), fill=0, anchor="ma")
                 bx, by = cx2 - bw / 2, y + 44
-                d.rectangle([bx, by, bx + bw, by + 10], outline=165, fill=240)
+                mid = by + 5
+                # 棒棒糖式：淡灰轴 + 细实线区间 + 低温端实心圆 / 高温端空心圆
+                d.line([(bx, mid), (bx + bw, mid)], fill=222, width=1)
                 x_a = bx + bw * (day["tmin"] - gmin) / span
                 x_b = bx + bw * (day["tmax"] - gmin) / span
                 if x_b - x_a < 5:
                     x_b = x_a + 5
-                d.rectangle([x_a, by + 1, x_b, by + 9], fill=40)
+                d.line([(x_a, mid), (x_b, mid)], fill=25, width=2)
+                d.ellipse([x_a - 3, mid - 3, x_a + 3, mid + 3], fill=15)
+                d.ellipse([x_b - 3, mid - 3, x_b + 3, mid + 3], outline=15, width=2, fill=255)
                 d.text((cx2, y + 55), f"{day['tmin']}° ~ {day['tmax']}°",
                        font=font(21, True), fill=25, anchor="ma")
             for i in range(1, len(cols)):
