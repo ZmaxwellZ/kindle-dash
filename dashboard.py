@@ -10,6 +10,7 @@ Kindle 桌面看板（适配 Kindle 7 / KT2，600x800 屏幕）
 import datetime
 import html
 import json
+import math
 import os
 import re
 import sys
@@ -19,7 +20,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE, "out")
@@ -75,6 +76,145 @@ def font(size, bold=False):
     return _FONT_CACHE[key]
 
 
+# ---- 天气图标（PIL 实心象形，e-ink 黑白友好，不依赖字体/emoji）----
+def _ic_sun(d, cx, cy, r, lw, r0=1.22, r1=1.78):
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=0)
+    for k in range(8):
+        a = math.pi / 4 * k
+        d.line([(cx + math.cos(a) * r * r0, cy + math.sin(a) * r * r0),
+                (cx + math.cos(a) * r * r1, cy + math.sin(a) * r * r1)],
+               fill=0, width=lw)
+
+
+def _ic_cloud(d, x, y, w, h, simple=False):
+    """云：宽圆角底座 + 上方凸起（小尺寸走单凸起简化版）"""
+    base_top = y + h * 0.52
+    d.rounded_rectangle([x + w * 0.04, base_top, x + w * 0.96, y + h],
+                        radius=h * 0.26, fill=0)
+    if simple:
+        r = h * 0.34
+        d.ellipse([x + w / 2 - r, y + h * 0.14, x + w / 2 + r, y + h * 0.14 + 2 * r], fill=0)
+    else:
+        r1, r2 = h * 0.26, h * 0.33
+        d.ellipse([x + w * 0.13, y + h * 0.30, x + w * 0.13 + 2 * r1, y + h * 0.30 + 2 * r1], fill=0)
+        d.ellipse([x + w * 0.33, y + h * 0.08, x + w * 0.33 + 2 * r2, y + h * 0.08 + 2 * r2], fill=0)
+        d.ellipse([x + w * 0.63, y + h * 0.30, x + w * 0.63 + 2 * r1, y + h * 0.30 + 2 * r1], fill=0)
+
+
+def _ic_rain(d, x, y, w, h, n=3):
+    ch = h * 0.55
+    _ic_cloud(d, x + w * 0.04, y, w * 0.92, ch)
+    lw = max(2, int(h * 0.10))
+    for i in range(n):
+        xs = x + w * (0.26 + 0.24 * i)
+        d.line([(xs + h * 0.07, y + ch + h * 0.14), (xs, y + h * 0.96)], fill=0, width=lw)
+
+
+def _ic_snow(d, x, y, w, h):
+    ch = h * 0.52
+    _ic_cloud(d, x + w * 0.04, y, w * 0.92, ch)
+    r = max(2.2, h * 0.085)
+    for i in range(3):
+        cx = x + w * (0.26 + 0.24 * i)
+        cy = y + ch + h * 0.28
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=0)
+
+
+def _ic_fog(d, x, y, w, h):
+    lw = max(2, int(h * 0.10))
+    for i in range(4):
+        yy = y + h * (0.18 + 0.22 * i)
+        d.line([(x + w * (0.05 if i % 2 == 0 else 0.18), yy),
+                (x + w * (0.82 if i % 2 == 0 else 0.98), yy)], fill=0, width=lw)
+
+
+def _ic_thunder(d, x, y, w, h):
+    ch = h * 0.52
+    _ic_cloud(d, x + w * 0.04, y, w * 0.92, ch)
+    top = y + ch + h * 0.10
+    bot = y + h
+    d.polygon([(x + w * 0.54, top), (x + w * 0.34, y + h * 0.78),
+               (x + w * 0.50, y + h * 0.78), (x + w * 0.42, bot),
+               (x + w * 0.70, y + h * 0.70), (x + w * 0.54, y + h * 0.70),
+               (x + w * 0.66, top)], fill=0)
+
+
+def draw_wx_icon(d, x, y, s, code):
+    """在 (x, y) 左上角画 s×s 天气图标；code 为 WMO weather code"""
+    code = int(code or 0)
+    lw = max(2, int(s * 0.07))
+    simp = s <= 22
+    if code in (0, 1):
+        if simp:                                     # 小尺寸：厚盘 + 粗短光芒
+            _ic_sun(d, x + s / 2, y + s / 2, s * 0.27, max(3, int(s * 0.14)), 1.30, 1.74)
+        else:
+            _ic_sun(d, x + s / 2, y + s / 2, s * 0.23, lw)
+    elif code == 2:                                  # 多云：云 + 右上露出的太阳
+        if simp:
+            r = s * 0.13
+            cx, cy = x + s * 0.76, y + s * 0.20
+            d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=0)
+        else:
+            _ic_sun(d, x + s * 0.74, y + s * 0.20, s * 0.13, max(2, int(s * 0.05)))
+        _ic_cloud(d, x + s * 0.02, y + s * 0.34, s * 0.76, s * 0.58, simp)
+    elif code == 3:
+        _ic_cloud(d, x + s * 0.02, y + s * 0.22, s * 0.96, s * 0.56, simp)
+    elif code in (45, 48):
+        _ic_fog(d, x, y + s * 0.18, s, s * 0.66)
+    elif 51 <= code <= 67 or 80 <= code <= 82:
+        _ic_rain(d, x + s * 0.02, y + s * 0.10, s * 0.96, s * 0.90, 3 if code >= 63 else 2)
+    elif 71 <= code <= 77 or code in (85, 86):
+        _ic_snow(d, x + s * 0.02, y + s * 0.10, s * 0.96, s * 0.90)
+    elif code >= 95:
+        _ic_thunder(d, x + s * 0.02, y + s * 0.08, s * 0.96, s * 0.92)
+    else:
+        _ic_cloud(d, x + s * 0.02, y + s * 0.22, s * 0.96, s * 0.56, simp)
+
+
+ICON_W = int(os.environ.get("ICON_W", "2"))
+SMALL_S = int(os.environ.get("SMALL_S", "24"))
+SMALL_T = int(os.environ.get("SMALL_T", "1"))
+_st = os.environ.get("SMALL_TINT", "214")
+SMALL_TINT = None if _st == "" else int(_st)
+_it = os.environ.get("ICON_TINT", "214")
+ICON_TINT = None if _it == "" else int(_it)
+
+
+def stroke_icon(d, x, y, s, code, t=2, tint=None):
+    """把图标描成空心轮廓。t=线宽；tint=轮廓内的浅灰填充色（None 表示纯空心）"""
+    code = int(code or 0)
+    if code in (0, 1):
+        cx, cy, r = x + s / 2, y + s / 2, s * 0.27
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=0, width=t)
+        for k in range(8):
+            a = math.pi / 4 * k
+            d.line([(cx + math.cos(a) * r * 1.42, cy + math.sin(a) * r * 1.42),
+                    (cx + math.cos(a) * r * 1.92, cy + math.sin(a) * r * 1.92)],
+                   fill=0, width=t)
+        return
+    S = int(round(s))
+    mask = Image.new("L", (S, S), 255)
+    if code == 2:                                     # 多云：云轮廓 + 分离的太阳圆环
+        _ic_cloud(ImageDraw.Draw(mask), S * 0.02, S * 0.40, S * 0.74, S * 0.52, True)
+        _sun_ring = True
+    else:
+        draw_wx_icon(ImageDraw.Draw(mask), 0, 0, S, code)
+        _sun_ring = False
+    grown = mask.filter(ImageFilter.MinFilter(t * 2 + 1))
+    box = (int(round(x)), int(round(y)), int(round(x)) + S, int(round(y)) + S)
+    if tint is not None:                              # 先铺一层浅灰剪影，再压黑轮廓
+        dil = grown.point(lambda p: 255 if p < 128 else 0)
+        d._image.paste(tint, box, dil)
+    ring = ImageChops.subtract(mask, grown)
+    d._image.paste(0, box, ring)
+    if _sun_ring:
+        sr = s * 0.135
+        scx, scy = x + s * 0.695, y + s * 0.315
+        if tint is not None:
+            d.ellipse([scx - sr, scy - sr, scx + sr, scy + sr], fill=tint)
+        d.ellipse([scx - sr, scy - sr, scx + sr, scy + sr], outline=0, width=t)
+
+
 def fetch(url, timeout=12):
     req = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KindleDashboard/1.0"
@@ -100,6 +240,7 @@ def get_weather(lat, lon):
             "date": f"{md.month}/{md.day}",
             "week": WEEK[md.weekday()][-1],
             "desc": WMO.get(code, "—"),
+            "code": code,
             "tmin": round(dy["temperature_2m_min"][i]),
             "tmax": round(dy["temperature_2m_max"][i]),
         })
@@ -113,6 +254,16 @@ def get_weather(lat, lon):
         "today_min": round(dy["temperature_2m_min"][0]),
         "days": days,
     }
+
+
+AQI_ADVICE = {
+    "优": "空气清新，适合户外运动",
+    "良": "空气尚可，正常户外活动",
+    "轻度污染": "敏感人群少户外",
+    "中度污染": "减少外出，戴好口罩",
+    "重度污染": "尽量室内，外出戴口罩",
+    "严重污染": "避免外出，关窗净化",
+}
 
 
 def get_air(lat, lon):
@@ -245,9 +396,14 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         num_cx = x0 + step * 0.5            # 第一列（今天）中线
         txt_lx = x0 + step * min(1, n - 1)  # 左侧那条竖分割线
         d.text((num_cx, y - 14), f"{wx['temp']}°", font=font(84, True), fill=0, anchor="ma")
-        # 天气描述与湿度/体感：左边缘贴住左侧竖线，单行 22px 向右还有足够空间
-        d.text((txt_lx, y + 8), wx["desc"], font=font(32, True), fill=0, anchor="la")
-        d.text((txt_lx, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°",
+        # 主天气图标：空心描边版，垂直居中对齐「描述 + 湿度」两行的整体
+        # 主图标中心压在左竖线上（方案②），描述与湿度整体右移让位
+        stroke_icon(d, txt_lx - 21, y + 24, 42, wx.get("code", 3),
+                    ICON_W, tint=ICON_TINT)
+        t_x = txt_lx + 27
+        # 天气描述与湿度/体感：单行 22px 向右还有足够空间
+        d.text((t_x, y + 8), wx["desc"], font=font(32, True), fill=0, anchor="la")
+        d.text((t_x, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°",
                font=font(22), fill=45, anchor="la")
         y += 89
 
@@ -261,7 +417,12 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
                 cx2 = x0 + step * i + step / 2
                 d.text((cx2, y), f"{day['label']} {day['date']} 周{day['week']}",
                        font=font(16), fill=115, anchor="ma")
-                d.text((cx2, y + 18), day["desc"], font=font(20, True), fill=0, anchor="ma")
+                f_desc = font(20, True)
+                desc_w = d.textlength(day["desc"], f_desc)
+                combo_w = SMALL_S + 7 + desc_w     # 图标 + 间距 + 文字
+                combo_x = cx2 - combo_w / 2        # 整组在本列居中
+                stroke_icon(d, combo_x, y + 16, SMALL_S, day.get("code", 3), SMALL_T, tint=SMALL_TINT)
+                d.text((combo_x + SMALL_S + 7, y + 18), day["desc"], font=f_desc, fill=0)
                 bx, by = cx2 - bw / 2, y + 44
                 mid = by + 5
                 # 端帽式：淡灰轴 + 粗实线区间 + 两端竖端帽
@@ -293,7 +454,13 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         f_aqi = font(52, True)
         d.text((x0 - 2, y), f"{air['aqi']}", font=f_aqi, fill=0)
         aqi_w = d.textlength(f"{air['aqi']}", font=f_aqi)
-        d.text((x0 + aqi_w + 12, y + 14), air["level"], font=font(25, True), fill=0)
+        f_lv = font(25, True)
+        d.text((x0 + aqi_w + 12, y + 14), air["level"], font=f_lv, fill=0)
+        advice = AQI_ADVICE.get(air["level"], "")
+        if advice:
+            lv_w = d.textlength(air["level"], f_lv)
+            d.text((x0 + aqi_w + 12 + lv_w + 16, y + 18), advice,
+                   font=font(20), fill=70)
         d.text((x0 + aqi_w + 12, y + 44), "US AQI", font=font(15), fill=115)
         y += 58
 
