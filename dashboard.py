@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 BASE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE, "out")
 CACHE_FILE = os.path.join(BASE, "last_good.json")
-W, H = 600, 800
+W, H = 600, 690
 
 # 字体查找顺序：Windows 雅黑（本机保持原有观感）→ 项目自带 Noto（云主机）→ Linux 常见中文字体
 FONT_CANDIDATES = {
@@ -211,9 +211,9 @@ def wrap(draw, text, fnt, max_w):
     return lines
 
 
-# 时钟区（大时间 + 日期 + 分隔线）在整张 600x800 里占据的像素高度。
+# 时钟区（大时间 + 日期 + 分隔线）在整张 600x690 里占据的像素高度。
 # --no-clock 模式会把这一段裁掉，交给网页用 HTML 实时显示。
-CLOCK_CROP_TOP = 176
+CLOCK_CROP_TOP = 142
 
 
 def render(cfg, data, with_clock=True, out_name="dashboard.png"):
@@ -221,28 +221,28 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     d = ImageDraw.Draw(img)
     now = data["time"]
     x0, x1 = 32, W - 32
-    y = 16
+    y = 6
 
     # ---- 时钟 ----
-    d.text((W // 2, y), now.strftime("%H:%M"), font=font(104, True), fill=0, anchor="ma")
-    y += 118
+    d.text((W // 2, y), now.strftime("%H:%M"), font=font(96, True), fill=0, anchor="ma")
+    y += 102
     d.text((W // 2, y), f"{now.year}年{now.month}月{now.day}日  {WEEK[now.weekday()]}",
-           font=font(25), fill=45, anchor="ma")
-    y += 38
+           font=font(23), fill=45, anchor="ma")
+    y += 28
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 天气 ----
-    y += 8
+    y += 9
     wx = data.get("weather")
     d.text((x0, y), "天气", font=font(19), fill=115)
-    y += 24
+    y += 20
     if wx:
         # 大号温度与右侧「天气描述 + 湿度/体感」两行做视觉居中：上提 1px 后与右栏墨迹中心齐平
         d.text((x0 + 26, y - 10), f"{wx['temp']}°", font=font(84, True), fill=0)
         cx = 196
         d.text((cx, y + 8), wx["desc"], font=font(32, True), fill=0)
         d.text((cx, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°", font=font(22), fill=45)
-        y += 89
+        y += 84
 
         # 三日趋势：三列样式
         cols = wx.get("days") or []
@@ -257,41 +257,41 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
                 d.text((cx2, y), f"{day['label']} {day['date']} 周{day['week']}",
                        font=font(16), fill=115, anchor="ma")
                 d.text((cx2, y + 18), day["desc"], font=font(20, True), fill=0, anchor="ma")
-                bx, by = cx2 - bw / 2, y + 44
+                bx, by = cx2 - bw / 2, y + 42
                 d.rectangle([bx, by, bx + bw, by + 10], outline=165, fill=240)
                 x_a = bx + bw * (day["tmin"] - gmin) / span
                 x_b = bx + bw * (day["tmax"] - gmin) / span
                 if x_b - x_a < 5:
                     x_b = x_a + 5
                 d.rectangle([x_a, by + 1, x_b, by + 9], fill=40)
-                d.text((cx2, y + 55), f"{day['tmin']}° ~ {day['tmax']}°",
+                d.text((cx2, y + 51), f"{day['tmin']}° ~ {day['tmax']}°",
                        font=font(21, True), fill=25, anchor="ma")
             for i in range(1, len(cols)):
                 lx = x0 + step * i
-                d.line([(lx, y + 2), (lx, y + 80)], fill=212, width=1)
-            y += 86
+                d.line([(lx, y + 2), (lx, y + 74)], fill=212, width=1)
+            y += 80
     else:
         d.text((x0, y), "天气数据不可用", font=font(26), fill=90)
-        y += 92
+        y += 82
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 空气质量 ----
-    y += 10
+    y += 9
     air = data.get("air")
     d.text((x0, y), "空气质量 · 西安", font=font(19), fill=115)
-    y += 22
+    y += 20
     if air:
         f_aqi = font(52, True)
         d.text((x0 - 2, y), f"{air['aqi']}", font=f_aqi, fill=0)
         aqi_w = d.textlength(f"{air['aqi']}", font=f_aqi)
-        d.text((x0 + aqi_w + 12, y + 14), air["level"], font=font(25, True), fill=0)
-        d.text((x0 + aqi_w + 12, y + 44), "US AQI", font=font(15), fill=115)
-        y += 58
+        d.text((x0 + aqi_w + 12, y + 10), air["level"], font=font(25, True), fill=0)
+        d.text((x0 + aqi_w + 12, y + 40), "US AQI", font=font(15), fill=115)
+        y += 52
 
         # 四段色阶刻度
         bands = [(0, 50, "优", 246), (50, 100, "良", 208),
                  (100, 150, "轻度", 145), (150, 300, "中重", 55)]
-        bar_top, bar_h, tot = y + 8, 14, x1 - x0
+        bar_top, bar_h, tot = y + 6, 14, x1 - x0
         for lo, hi, name, fill in bands:
             sx = x0 + tot * lo / 300
             ex = x0 + tot * min(hi, 300) / 300
@@ -301,19 +301,19 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         pos = x0 + tot * min(air["aqi"], 300) / 300
         d.line([(pos, bar_top + 1), (pos, bar_top + bar_h - 1)], fill=255, width=2)
         d.polygon([(pos - 5, bar_top - 1), (pos + 5, bar_top - 1), (pos, bar_top - 8)], fill=0)
-        d.text((x0, bar_top + bar_h + 6),
+        d.text((x0, bar_top + bar_h + 5),
                f"PM2.5 {air['pm25']} μg/m³    PM10 {air['pm10']} μg/m³",
                font=font(18), fill=55)
-        y = bar_top + bar_h + 28
+        y = bar_top + bar_h + 36
     else:
         d.text((x0, y), "空气质量数据不可用", font=font(26), fill=90)
-        y += 92
+        y += 82
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 倒数日 ----
-    y += 10
+    y += 9
     d.text((x0, y), "倒数日", font=font(19), fill=115)
-    y += 22
+    y += 20
     today = now.date()
     f_bd, f_sm = font(27, True), font(17)
     for item in cfg.get("countdowns", []):
@@ -332,25 +332,26 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         d.text((x0 + d.textlength(item["name"], font=f_bd) + 10, y + 8),
                item["date"], font=f_sm, fill=115)
         d.text((x1, y), tail, font=f_bd, fill=0, anchor="ra")
-        y += 38
+        y += 32
+    y += 7
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 新闻 ----
-    y += 10
+    y += 9
     news = data.get("news") or {"title": "暂无新闻", "source": ""}
     d.text((x0, y), f"今日头条 · {news['source']}".rstrip(" ·"), font=font(19), fill=115)
-    y += 22
+    y += 20
     f_news = font(21)
     for line in wrap(d, news["title"], f_news, W - 2 * x0)[:2]:
         d.text((x0, y), line, font=f_news, fill=20)
-        y += 29
+        y += 25
 
     # ---- 页脚 ----
-    d.line([(x0, H - 42), (x1, H - 42)], fill=195, width=1)
+    d.line([(x0, H - 32), (x1, H - 32)], fill=195, width=1)
     note = f"更新 {now.strftime('%H:%M')} · 每 {cfg['refresh_seconds'] // 60} 分钟自动刷新"
     if data.get("stale"):
         note += " · 缓存数据"
-    d.text((W // 2, H - 34), note, font=font(16), fill=120, anchor="ma")
+    d.text((W // 2, H - 25), note, font=font(16), fill=120, anchor="ma")
 
     os.makedirs(OUT_DIR, exist_ok=True)
     if not with_clock:

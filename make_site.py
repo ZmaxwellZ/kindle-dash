@@ -4,8 +4,8 @@
 
 设计要点：
 - 时钟和日期不再画进图片，改由网页里的 JS 实时显示（每分钟一更新，秒级准确，不会冻结）
-- 图片只负责天气 / 空气质量 / 倒数日 / 新闻这些慢信息，高 624px
-- 600x624 的图 + 176px 的时钟区 = 正好 800px，跟 Kindle 屏幕一致，不出现滚动条
+- 图片只负责天气 / 空气质量 / 倒数日 / 新闻这些慢信息
+- 整页 600x690，1:1 像素、不缩放，正好塞进 Kindle 体验版浏览器扣掉地址栏后的可视区
 - 图片地址带时间戳，绕开 Pages 固定的 10 分钟缓存
 
 用法：python dashboard.py --once --no-clock && python make_site.py
@@ -19,8 +19,10 @@ from PIL import Image
 BASE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(BASE, "dist")
 
-# 时钟区总高度（含顶到第一条分隔线）。图片被裁掉 176px，网页补回 176px。
-CLOCK_BLOCK_H = 176
+# 时钟区总高度（含顶到第一条分隔线），与 dashboard.py 的 CLOCK_CROP_TOP 保持一致。
+CLOCK_BLOCK_H = 142
+# 整页高度：时钟区 + 图片
+PAGE_H = 690
 
 HTML = """<!DOCTYPE html>
 <html><head>
@@ -29,48 +31,25 @@ HTML = """<!DOCTYPE html>
 <meta name="viewport" content="width=600">
 <title>看板</title>
 <style>
-html,body{{margin:0;padding:0;background:#fff;overflow:hidden;
-          -webkit-text-size-adjust:none;}}
-/* 整页按 600x800 的固定画布排版，再由 JS 整体缩放到浏览器可视区，
-   这样 Kindle 体验版浏览器的地址栏/工具栏占掉多少高度都不会出现滚动 */
-#wrap{{position:absolute;top:0;left:0;width:600px;height:800px;
-      -webkit-transform-origin:0 0;transform-origin:0 0;}}
-#clock{{padding-top:10px;height:{clock_h}px;overflow:hidden;
+html,body{{margin:0;padding:0;background:#fff;}}
+#clock{{padding-top:6px;height:130px;overflow:hidden;
        text-align:center;font-family:Arial,Helvetica,sans-serif;color:#000;}}
-#t{{font-size:104px;line-height:112px;font-weight:bold;}}
-#d{{font-size:25px;line-height:38px;color:#2d2d2d;}}
-#rule{{height:2px;background:#8c8c8c;margin:0 32px 6px 32px;}}
+#t{{font-size:96px;line-height:102px;font-weight:bold;}}
+#d{{font-size:23px;line-height:28px;color:#2d2d2d;}}
+#rule{{height:2px;background:#8c8c8c;margin:0 32px 4px 32px;}}
 #p{{display:block;width:600px;height:{img_h}px;border:0;}}
 </style>
 </head>
 <body>
-<div id="wrap">
 <div id="clock"><div id="t">--:--</div><div id="d">&nbsp;</div></div>
 <div id="rule"></div>
 <img id="p" src="dashboard.png" width="600" height="{img_h}" alt="dashboard">
-</div>
 <script>
 (function(){{
   var W=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
-  var wrap=document.getElementById('wrap');
   var t=document.getElementById('t'),d=document.getElementById('d'),p=document.getElementById('p');
   var last='', off=0;
   var TZ=8;  // 北京时间 = UTC+8
-
-  // 把 600x800 的画布等比缩放到当前可视区，铺满且不滚动
-  function fit(){{
-    var vw=window.innerWidth||600, vh=window.innerHeight||800;
-    var k=Math.min(vw/600, vh/800);
-    if(!(k>0)) k=1;
-    wrap.style.webkitTransform='scale('+k+')';
-    wrap.style.transform='scale('+k+')';
-    wrap.style.left=Math.max(0,(vw-600*k)/2)+'px';
-    wrap.style.top=Math.max(0,(vh-800*k)/2)+'px';
-  }}
-  fit();
-  window.onresize=fit;
-  window.onorientationchange=fit;
-  setInterval(fit,10000);
 
   function pad(n){{return n<10?'0'+n:''+n;}}
   // Kindle 浏览器报的是 UTC，且设备时钟可能跑偏：
@@ -128,14 +107,15 @@ def main():
 
     with Image.open(src) as im:
         w, h = im.size
-    if h > 800 - CLOCK_BLOCK_H:
+    if w != 600 or h > PAGE_H - CLOCK_BLOCK_H:
         raise SystemExit(
-            "图片高 %dpx，看起来不是 --no-clock 版本（会显示两个时钟），请重新渲染" % h)
+            "图片尺寸 %dx%d 不对（应为 600x%d 的 --no-clock 版本），请重新渲染"
+            % (w, h, PAGE_H - CLOCK_BLOCK_H))
 
     os.makedirs(DIST, exist_ok=True)
     shutil.copy(src, os.path.join(DIST, "dashboard.png"))
     with open(os.path.join(DIST, "index.html"), "w", encoding="utf-8") as f:
-        f.write(HTML.format(refresh=refresh, clock_h=CLOCK_BLOCK_H - 10, img_h=h))
+        f.write(HTML.format(refresh=refresh, img_h=h))
     # 给页面对时用的小文件，页面只关心它的响应头 Date
     with open(os.path.join(DIST, "tick.txt"), "w", encoding="utf-8") as f:
         f.write("ok\n")
