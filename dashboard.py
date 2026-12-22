@@ -347,11 +347,13 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         y += 29
 
     # ---- 页脚 ----
-    d.line([(x0, H - 42), (x1, H - 42)], fill=195, width=1)
+    # 紧跟在新闻下方，不再固定贴底部，避免和「今日头条」之间出现大段空白
+    fy = y + 14
+    d.line([(x0, fy), (x1, fy)], fill=195, width=1)
     note = f"更新 {now.strftime('%H:%M')} · 每 {cfg['refresh_seconds'] // 60} 分钟自动刷新"
     if data.get("stale"):
         note += " · 缓存数据"
-    d.text((W // 2, H - 34), note, font=font(16), fill=120, anchor="ma")
+    d.text((W // 2, fy + 8), note, font=font(16), fill=120, anchor="ma")
 
     os.makedirs(OUT_DIR, exist_ok=True)
     if not with_clock:
