@@ -245,10 +245,11 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         num_cx = x0 + step * 0.5            # 第一列（今天）中线
         txt_cx = x0 + step * (n - 1)        # 右侧那条竖分割线
         d.text((num_cx, y - 14), f"{wx['temp']}°", font=font(84, True), fill=0, anchor="ma")
-        d.text((txt_cx, y + 8), wx["desc"], font=font(32, True), fill=0, anchor="ma")
-        d.text((txt_cx, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°",
-               font=font(22), fill=45, anchor="ma")
-        y += 89
+        # 右栏贴着右竖线左对齐：湿度/体感拆成两行，单行宽度才塞得进竖线右侧的 179px
+        d.text((txt_cx, y + 2), wx["desc"], font=font(30, True), fill=0, anchor="la")
+        d.text((txt_cx, y + 46), f"湿度 {wx['humidity']}%", font=font(21), fill=45, anchor="la")
+        d.text((txt_cx, y + 72), f"体感 {wx['feels']}°", font=font(21), fill=45, anchor="la")
+        y += 98
 
         # 三日趋势：三列样式
         if cols:
@@ -260,20 +261,20 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
                 cx2 = x0 + step * i + step / 2
                 d.text((cx2, y), f"{day['label']} {day['date']} 周{day['week']}",
                        font=font(16), fill=115, anchor="ma")
-                d.text((cx2, y + 18), day["desc"], font=font(20, True), fill=0, anchor="ma")
-                bx, by = cx2 - bw / 2, y + 44
+                d.text((cx2, y + 16), day["desc"], font=font(20, True), fill=0, anchor="ma")
+                bx, by = cx2 - bw / 2, y + 41
                 d.rectangle([bx, by, bx + bw, by + 10], outline=165, fill=240)
                 x_a = bx + bw * (day["tmin"] - gmin) / span
                 x_b = bx + bw * (day["tmax"] - gmin) / span
                 if x_b - x_a < 5:
                     x_b = x_a + 5
                 d.rectangle([x_a, by + 1, x_b, by + 9], fill=40)
-                d.text((cx2, y + 55), f"{day['tmin']}° ~ {day['tmax']}°",
+                d.text((cx2, y + 52), f"{day['tmin']}° ~ {day['tmax']}°",
                        font=font(21, True), fill=25, anchor="ma")
             for i in range(1, len(cols)):
                 lx = x0 + step * i
-                d.line([(lx, y + 2), (lx, y + 80)], fill=212, width=1)
-            y += 89
+                d.line([(lx, y + 2), (lx, y + 77)], fill=212, width=1)
+            y += 80
     else:
         d.text((x0, y), "天气数据不可用", font=font(26), fill=90)
         y += 92
