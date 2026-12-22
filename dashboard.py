@@ -232,7 +232,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 天气 ----
-    y += 8
+    y += 5
     wx = data.get("weather")
     d.text((x0, y), "天气", font=font(19), fill=115)
     y += 24
@@ -269,14 +269,14 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
             for i in range(1, len(cols)):
                 lx = x0 + step * i
                 d.line([(lx, y + 2), (lx, y + 80)], fill=212, width=1)
-            y += 86
+            y += 89
     else:
         d.text((x0, y), "天气数据不可用", font=font(26), fill=90)
         y += 92
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 空气质量 ----
-    y += 10
+    y += 3
     air = data.get("air")
     d.text((x0, y), "空气质量 · 西安", font=font(19), fill=115)
     y += 22
@@ -304,14 +304,14 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         d.text((x0, bar_top + bar_h + 6),
                f"PM2.5 {air['pm25']} μg/m³    PM10 {air['pm10']} μg/m³",
                font=font(18), fill=55)
-        y = bar_top + bar_h + 28
+        y = bar_top + bar_h + 35
     else:
         d.text((x0, y), "空气质量数据不可用", font=font(26), fill=90)
         y += 92
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 倒数日 ----
-    y += 10
+    y += 2
     d.text((x0, y), "倒数日", font=font(19), fill=115)
     y += 22
     today = now.date()
@@ -333,10 +333,11 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
                item["date"], font=f_sm, fill=115)
         d.text((x1, y), tail, font=f_bd, fill=0, anchor="ra")
         y += 38
+    y += 8
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 新闻 ----
-    y += 10
+    y += 3
     news = data.get("news") or {"title": "暂无新闻", "source": ""}
     d.text((x0, y), f"今日头条 · {news['source']}".rstrip(" ·"), font=font(19), fill=115)
     y += 22
