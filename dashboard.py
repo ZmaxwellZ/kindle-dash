@@ -237,17 +237,21 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     d.text((x0, y), "天气", font=font(19), fill=115)
     y += 24
     if wx:
-        # 大号温度与右侧「天气描述 + 湿度/体感」两行做视觉居中：上提 1px 后与右栏墨迹中心齐平
-        d.text((x0 + 14, y - 14), f"{wx['temp']}°", font=font(84, True), fill=0)
-        cx = 212
-        d.text((cx, y + 8), wx["desc"], font=font(32, True), fill=0)
-        d.text((cx, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°", font=font(22), fill=45)
+        # 先算出三日趋势的列宽和两条竖线的位置：
+        # 温度大字横向对齐「今天」那一列的中线，右侧天气文字对齐右边那条竖线
+        cols = wx.get("days") or []
+        n = len(cols) if cols else 3
+        step = (x1 - x0) / n
+        num_cx = x0 + step * 0.5            # 第一列（今天）中线
+        txt_cx = x0 + step * (n - 1)        # 右侧那条竖分割线
+        d.text((num_cx, y - 14), f"{wx['temp']}°", font=font(84, True), fill=0, anchor="ma")
+        d.text((txt_cx, y + 8), wx["desc"], font=font(32, True), fill=0, anchor="ma")
+        d.text((txt_cx, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°",
+               font=font(22), fill=45, anchor="ma")
         y += 89
 
         # 三日趋势：三列样式
-        cols = wx.get("days") or []
         if cols:
-            step = (x1 - x0) / len(cols)
             gmin = min(dd["tmin"] for dd in cols) - 1
             gmax = max(dd["tmax"] for dd in cols) + 1
             span = max(gmax - gmin, 1)
