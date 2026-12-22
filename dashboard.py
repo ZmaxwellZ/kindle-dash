@@ -264,15 +264,15 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
                 d.text((cx2, y + 18), day["desc"], font=font(20, True), fill=0, anchor="ma")
                 bx, by = cx2 - bw / 2, y + 44
                 mid = by + 5
-                # 棒棒糖式：淡灰轴 + 细实线区间 + 低温端实心圆 / 高温端空心圆
-                d.line([(bx, mid), (bx + bw, mid)], fill=222, width=1)
+                # 端帽式：淡灰轴 + 粗实线区间 + 两端竖端帽
+                d.line([(bx, mid), (bx + bw, mid)], fill=225, width=2)
                 x_a = bx + bw * (day["tmin"] - gmin) / span
                 x_b = bx + bw * (day["tmax"] - gmin) / span
-                if x_b - x_a < 5:
-                    x_b = x_a + 5
-                d.line([(x_a, mid), (x_b, mid)], fill=25, width=2)
-                d.ellipse([x_a - 3, mid - 3, x_a + 3, mid + 3], fill=15)
-                d.ellipse([x_b - 3, mid - 3, x_b + 3, mid + 3], outline=15, width=2, fill=255)
+                if x_b - x_a < 6:
+                    x_b = x_a + 6
+                d.line([(x_a, mid), (x_b, mid)], fill=30, width=4)
+                d.line([(x_a, by), (x_a, by + 10)], fill=30, width=2)
+                d.line([(x_b, by), (x_b, by + 10)], fill=30, width=2)
                 d.text((cx2, y + 55), f"{day['tmin']}° ~ {day['tmax']}°",
                        font=font(21, True), fill=25, anchor="ma")
             for i in range(1, len(cols)):
