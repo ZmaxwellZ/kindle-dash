@@ -242,7 +242,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         cx = 196
         d.text((cx, y + 8), wx["desc"], font=font(32, True), fill=0)
         d.text((cx, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°", font=font(22), fill=45)
-        y += 84
+        y += 90
 
         # 三日趋势：三列样式
         cols = wx.get("days") or []
@@ -347,11 +347,11 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         y += 25
 
     # ---- 页脚 ----
-    d.line([(x0, H - 32), (x1, H - 32)], fill=195, width=1)
+    d.line([(x0, H - 28), (x1, H - 28)], fill=195, width=1)
     note = f"更新 {now.strftime('%H:%M')} · 每 {cfg['refresh_seconds'] // 60} 分钟自动刷新"
     if data.get("stale"):
         note += " · 缓存数据"
-    d.text((W // 2, H - 25), note, font=font(16), fill=120, anchor="ma")
+    d.text((W // 2, H - 21), note, font=font(16), fill=120, anchor="ma")
 
     os.makedirs(OUT_DIR, exist_ok=True)
     if not with_clock:
