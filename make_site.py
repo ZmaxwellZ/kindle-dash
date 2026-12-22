@@ -4,8 +4,8 @@
 
 设计要点：
 - 时钟和日期不再画进图片，改由网页里的 JS 实时显示（每分钟一更新，秒级准确，不会冻结）
-- 图片只负责天气 / 空气质量 / 倒数日 / 新闻这些慢信息
-- 整页 600x690，1:1 像素、不缩放，正好塞进 Kindle 体验版浏览器扣掉地址栏后的可视区
+- 图片只负责天气 / 空气质量 / 倒数日 / 新闻这些慢信息，高 624px
+- 600x624 的图 + 176px 的时钟区 = 正好 800px，跟 Kindle 屏幕一致，不出现滚动条
 - 图片地址带时间戳，绕开 Pages 固定的 10 分钟缓存
 
 用法：python dashboard.py --once --no-clock && python make_site.py
@@ -19,10 +19,8 @@ from PIL import Image
 BASE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(BASE, "dist")
 
-# 时钟区总高度（含顶到第一条分隔线），与 dashboard.py 的 CLOCK_CROP_TOP 保持一致。
-CLOCK_BLOCK_H = 142
-# 整页高度：时钟区 + 图片
-PAGE_H = 690
+# 时钟区总高度（含顶到第一条分隔线）。图片被裁掉 176px，网页补回 176px。
+CLOCK_BLOCK_H = 176
 
 HTML = """<!DOCTYPE html>
 <html><head>
@@ -32,11 +30,11 @@ HTML = """<!DOCTYPE html>
 <title>看板</title>
 <style>
 html,body{{margin:0;padding:0;background:#fff;}}
-#clock{{padding-top:6px;height:130px;overflow:hidden;
+#clock{{padding-top:10px;height:{clock_h}px;overflow:hidden;
        text-align:center;font-family:Arial,Helvetica,sans-serif;color:#000;}}
-#t{{font-size:96px;line-height:102px;font-weight:bold;}}
-#d{{font-size:23px;line-height:28px;color:#2d2d2d;}}
-#rule{{height:2px;background:#8c8c8c;margin:0 32px 4px 32px;}}
+#t{{font-size:104px;line-height:112px;font-weight:bold;}}
+#d{{font-size:25px;line-height:38px;color:#2d2d2d;}}
+#rule{{height:2px;background:#8c8c8c;margin:0 32px 6px 32px;}}
 #p{{display:block;width:600px;height:{img_h}px;border:0;}}
 </style>
 </head>
@@ -107,15 +105,14 @@ def main():
 
     with Image.open(src) as im:
         w, h = im.size
-    if w != 600 or h > PAGE_H - CLOCK_BLOCK_H:
+    if h > 800 - CLOCK_BLOCK_H:
         raise SystemExit(
-            "图片尺寸 %dx%d 不对（应为 600x%d 的 --no-clock 版本），请重新渲染"
-            % (w, h, PAGE_H - CLOCK_BLOCK_H))
+            "图片高 %dpx，看起来不是 --no-clock 版本（会显示两个时钟），请重新渲染" % h)
 
     os.makedirs(DIST, exist_ok=True)
     shutil.copy(src, os.path.join(DIST, "dashboard.png"))
     with open(os.path.join(DIST, "index.html"), "w", encoding="utf-8") as f:
-        f.write(HTML.format(refresh=refresh, img_h=h))
+        f.write(HTML.format(refresh=refresh, clock_h=CLOCK_BLOCK_H - 10, img_h=h))
     # 给页面对时用的小文件，页面只关心它的响应头 Date
     with open(os.path.join(DIST, "tick.txt"), "w", encoding="utf-8") as f:
         f.write("ok\n")
