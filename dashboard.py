@@ -232,15 +232,16 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 天气 ----
-    y += 12
+    y += 8
     wx = data.get("weather")
     d.text((x0, y), "天气", font=font(19), fill=115)
     y += 24
     if wx:
-        d.text((x0 + 26, y - 8), f"{wx['temp']}°", font=font(84, True), fill=0)
+        # 大号温度与右侧「天气描述 + 湿度/体感」两行做视觉居中：上提 1px 后与右栏墨迹中心齐平
+        d.text((x0 + 26, y - 10), f"{wx['temp']}°", font=font(84, True), fill=0)
         cx = 196
-        d.text((cx, y + 2), wx["desc"], font=font(32, True), fill=0)
-        d.text((cx, y + 46), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°", font=font(22), fill=45)
+        d.text((cx, y + 8), wx["desc"], font=font(32, True), fill=0)
+        d.text((cx, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°", font=font(22), fill=45)
         y += 89
 
         # 三日趋势：三列样式
