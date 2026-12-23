@@ -581,7 +581,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     # 紧跟在新闻下方，不再固定贴底部，避免和「今日头条」之间出现大段空白
     fy = y + 12
     d.line([(x0, fy), (x1, fy)], fill=195, width=1)
-    note = f"更新 {now.strftime('%H:%M')} · 每 {cfg['refresh_seconds'] // 60} 分钟自动刷新"
+    note = f"更新 {now.strftime('%H:%M')} · 行情 30 秒刷新"
     if data.get("stale"):
         note += " · 缓存数据"
     d.text((W // 2, fy + 8), note, font=font(16), fill=120, anchor="ma")

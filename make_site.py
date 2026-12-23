@@ -13,6 +13,7 @@
 import json
 import os
 import shutil
+import hashlib
 
 from PIL import Image
 
@@ -92,13 +93,12 @@ QUOTE_JS = """
     setTimeout(function(){ try{document.body.removeChild(s);}catch(e){} },15000);
   }
   function allQuotes(){ for(var i=0;i<Q.length;i++){ getQuote(i,0); } }
-  try{ allQuotes(); setInterval(allQuotes,60000); }catch(e){}
+  try{ allQuotes(); setInterval(allQuotes,30000); }catch(e){}
 """
 
 HTML = """<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="{refresh}">
 <meta name="viewport" content="width=600">
 <title>看板</title>
 <style>
@@ -161,8 +161,27 @@ html,body{{margin:0;padding:0;background:#fff;}}
   sync();
   setInterval(tick,5000);
   setInterval(sync,600000);
-  // 每次重载都换地址取图，绕开 Pages 的 10 分钟缓存
-  p.src='dashboard.png?v='+(new Date()).getTime();
+
+  // ---- 图片：不再整页重载，改为轮询 ver.txt，只有新图才换 src（避免无意义整屏闪） ----
+  var imgVer='';
+  function pollImg(){{
+    try{{
+      var x=new XMLHttpRequest();
+      x.open('GET','ver.txt?_='+(new Date()).getTime(),true);
+      x.onreadystatechange=function(){{
+        if(x.readyState!==4) return;
+        if(x.status!==200||!x.responseText) return;
+        var v=x.responseText.replace(/\\s+$/,'');
+        if(v&&v!==imgVer){{
+          imgVer=v;
+          p.src='dashboard.png?v='+v;   // 新图：换地址绕缓存
+        }}
+      }};
+      x.send(null);
+    }}catch(e){{}}
+  }}
+  pollImg();
+  setInterval(pollImg,60000);
 {quote_js}
 }})();
 </script>
@@ -187,6 +206,11 @@ def main():
 
     os.makedirs(DIST, exist_ok=True)
     shutil.copy(src, os.path.join(DIST, "dashboard.png"))
+    # 图片版本号：内容变了才变，网页轮询它决定是否换图
+    with open(src, "rb") as f:
+        ver = hashlib.sha1(f.read()).hexdigest()[:12]
+    with open(os.path.join(DIST, "ver.txt"), "w", encoding="utf-8") as f:
+        f.write(ver + "\n")
 
     # 行情覆盖层：坐标来自 dashboard.py 渲染时落盘的 quote_layout.json
     quote_html = ""
@@ -206,7 +230,7 @@ def main():
         quote_html = "\n".join(parts)
 
     with open(os.path.join(DIST, "index.html"), "w", encoding="utf-8") as f:
-        f.write(HTML.format(refresh=refresh, clock_h=CLOCK_BLOCK_H - 8, img_h=h,
+        f.write(HTML.format(clock_h=CLOCK_BLOCK_H - 8, img_h=h,
                             quote_css=QUOTE_CSS % {"img_h": h},
                             quote_html=quote_html,
                             quote_js=QUOTE_JS))
@@ -214,8 +238,8 @@ def main():
     with open(os.path.join(DIST, "tick.txt"), "w", encoding="utf-8") as f:
         f.write("ok\n")
 
-    print("站点已生成: %s  图片 %dx%d + 时钟区 %dpx = %d  刷新 %ds"
-          % (DIST, w, h, CLOCK_BLOCK_H, h + CLOCK_BLOCK_H, refresh))
+    print("站点已生成: %s  图片 %dx%d + 时钟区 %dpx = %d  图片轮询 60s / 行情 30s"
+          % (DIST, w, h, CLOCK_BLOCK_H, h + CLOCK_BLOCK_H))
 
 
 if __name__ == "__main__":

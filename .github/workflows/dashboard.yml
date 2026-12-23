@@ -1,13 +1,13 @@
 name: 渲染并发布 Kindle 看板
 
 # 说明：
-# - 每 10 分钟渲染一次。Pages 的内容缓存固定 10 分钟，跑得比这更勤没有意义，
-#   还可能撞上 Pages 每小时的发布次数限制。想更密就把下面的 cron 改成 */5。
+# - 每 6 分钟渲染一次（每小时 10 次，正好卡在 GitHub Pages 部署软上限，再密就会被拒）。
+#   图片缓存问题由网页端 ver.txt 轮询解决，不再靠“跑得勤”对冲 CDN 缓存。
 # - 用 Actions 工件直接发布，不往仓库提交图片，仓库体积不会膨胀。
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/6 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
