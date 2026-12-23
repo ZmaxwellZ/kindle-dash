@@ -29,7 +29,7 @@ QUOTE_CSS = """
 #wrap{position:relative;width:600px;height:%(img_h)dpx;}
 .q{position:absolute;display:none;white-space:nowrap;background:#fff;
    font-family:Arial,'Helvetica Neue',Helvetica,sans-serif;
-   line-height:26px;height:32px;overflow:hidden;}
+   line-height:26px;height:32px;overflow:visible;}
 .qv{font-size:20px;font-weight:bold;color:#000;}
 .qu{font-size:13px;color:#6e6e6e;margin-left:5px;}
 .qc{font-size:14px;margin-left:8px;}
@@ -44,6 +44,22 @@ QUOTE_JS = """
     var s=(Math.round(v*100)/100).toFixed(2), p=s.split('.');
     if(sep){ p[0]=p[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g,','); }
     return p[0]+'.'+p[1];
+  }
+  // 覆盖层按“基线对齐”落位：不同设备字体度量不同，不能用固定 top 猜
+  function alignBox(i){
+    var box=document.getElementById('q'+i);
+    if(!box||box.getAttribute('ok')) return;
+    var base=parseFloat(box.getAttribute('data-base'));
+    if(isNaN(base)) return;
+    var probe=document.createElement('span');
+    probe.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline;';
+    box.appendChild(probe);
+    try{
+      var rb=box.getBoundingClientRect(), rp=probe.getBoundingClientRect();
+      var off=rp.top-rb.top;                  // 盒顶到基线的距离（当前字体实测）
+      if(off>4){ box.style.top=(base-off)+'px'; box.setAttribute('ok','1'); }
+    }catch(e){}
+    box.removeChild(probe);
   }
   function getQuote(i,tries){
     var done=false, s=document.createElement('script');
@@ -61,6 +77,7 @@ QUOTE_JS = """
           c.className='qc'+(pct>=0?' up':' dn');
           c.innerHTML=(pct>=0?'\\u25b2':'\\u25bc')+Math.abs(pct).toFixed(2)+'%';
           box.style.display='block';
+          alignBox(i);
         }
       }catch(e){}
     };
@@ -181,10 +198,11 @@ def main():
         for i, r in enumerate(lay.get("rows", [])[:len(QUOTE_CODES)]):
             unit = QUOTE_CODES[i][2]
             parts.append(
-                '<div class="q" id="q%d" style="left:%dpx;top:%dpx;width:%dpx">'
+                '<div class="q" id="q%d" data-base="%d" style="left:%dpx;top:%dpx;width:%dpx">'
                 '<span class="qv">--</span><span class="qu">%s</span>'
                 '<span class="qc"></span></div>'
-                % (i, r["x"] - 1, r["y"] - 3, r["right"] - r["x"] + 6, unit))
+                % (i, r.get("base", r["y"] + 20), r["x"] - 1, r["y"] - 3,
+                   r["right"] - r["x"] + 6, unit))
         quote_html = "\n".join(parts)
 
     with open(os.path.join(DIST, "index.html"), "w", encoding="utf-8") as f:

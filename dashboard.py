@@ -530,7 +530,8 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         d.text((x0 + lw + 8, ry), q["value"], font=f_val, fill=0)
         vw = d.textlength(q["value"], f_val)
         vx = x0 + lw + 8
-        qrows.append({"x": int(vx), "y": int(ry), "h": 30,
+        qrows.append({"x": int(vx), "y": int(ry), "h": 32,
+                      "base": int(ry + f_val.getmetrics()[0]),
                       "right": int(split_x - 6)})
         nx = x0 + lw + 8 + vw
         if unit:
@@ -595,7 +596,8 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     try:
         with open(os.path.join(OUT_DIR, "quote_layout.json"), "w", encoding="utf-8") as f:
             json.dump({"rows": [{"x": r["x"], "y": r["y"] - off,
-                                 "h": r["h"], "right": r["right"]} for r in qrows],
+                                 "h": r["h"], "base": r["base"] - off,
+                                 "right": r["right"]} for r in qrows],
                        "img_w": W, "img_h": img.size[1]}, f, ensure_ascii=False)
     except Exception:
         pass
