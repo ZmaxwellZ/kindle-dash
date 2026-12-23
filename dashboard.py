@@ -403,7 +403,7 @@ def wrap(draw, text, fnt, max_w):
 CLOCK_CROP_TOP = 170
 
 
-def render(cfg, data, with_clock=True, out_name="dashboard.png"):
+def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=True, stamp_time=None):
     img = Image.new("L", (W, H), 255)
     d = ImageDraw.Draw(img)
     now = data["time"]
@@ -581,7 +581,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     # 紧跟在新闻下方，不再固定贴底部，避免和「今日头条」之间出现大段空白
     fy = y + 12
     d.line([(x0, fy), (x1, fy)], fill=195, width=1)
-    note = f"更新 {now.strftime('%H:%M')} · 行情 30 秒刷新"
+    note = f"更新 {(stamp_time or now).strftime('%H:%M')} · 行情 30 秒刷新"
     if data.get("stale"):
         note += " · 缓存数据"
     d.text((W // 2, fy + 8), note, font=font(16), fill=120, anchor="ma")
@@ -593,14 +593,15 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     img.save(path, "PNG", optimize=True)
     # 行情行坐标（裁切后坐标系），供 make_site.py 生成 HTML 实时行情覆盖层
     off = 0 if with_clock else CLOCK_CROP_TOP
-    try:
-        with open(os.path.join(OUT_DIR, "quote_layout.json"), "w", encoding="utf-8") as f:
-            json.dump({"rows": [{"x": r["x"], "y": r["y"] - off,
-                                 "h": r["h"], "base": r["base"] - off,
-                                 "right": r["right"]} for r in qrows],
-                       "img_w": W, "img_h": img.size[1]}, f, ensure_ascii=False)
-    except Exception:
-        pass
+    if write_layout:
+        try:
+            with open(os.path.join(OUT_DIR, "quote_layout.json"), "w", encoding="utf-8") as f:
+                json.dump({"rows": [{"x": r["x"], "y": r["y"] - off,
+                                     "h": r["h"], "base": r["base"] - off,
+                                     "right": r["right"]} for r in qrows],
+                           "img_w": W, "img_h": img.size[1]}, f, ensure_ascii=False)
+        except Exception:
+            pass
     return path
 
 
