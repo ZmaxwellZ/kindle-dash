@@ -400,7 +400,7 @@ def wrap(draw, text, fnt, max_w):
 
 # 时钟区（大时间 + 日期 + 分隔线）在整张 600x800 里占据的像素高度。
 # --no-clock 模式会把这一段裁掉，交给网页用 HTML 实时显示。
-CLOCK_CROP_TOP = 146
+CLOCK_CROP_TOP = 170
 
 
 def render(cfg, data, with_clock=True, out_name="dashboard.png"):
@@ -408,21 +408,21 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     d = ImageDraw.Draw(img)
     now = data["time"]
     x0, x1 = 32, W - 32
-    y = 12
+    y = 16
 
     # ---- 时钟 ----
-    d.text((W // 2, y), now.strftime("%H:%M"), font=font(100, True), fill=0, anchor="ma")
-    y += 104
+    d.text((W // 2, y), now.strftime("%H:%M"), font=font(104, True), fill=0, anchor="ma")
+    y += 118
     d.text((W // 2, y), f"{now.year}年{now.month}月{now.day}日  {WEEK[now.weekday()]}",
-           font=font(24), fill=45, anchor="ma")
-    y += 34
+           font=font(25), fill=45, anchor="ma")
+    y += 38
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 天气 ----
-    y += 4
+    y += 5
     wx = data.get("weather")
     d.text((x0, y), "天气", font=font(19), fill=115)
-    y += 22
+    y += 24
     if wx:
         # 先算出三日趋势的列宽和两条竖线的位置：
         # 温度大字横向对齐「今天」那一列的中线，右侧天气文字从左侧那条竖线开始左对齐
@@ -431,50 +431,50 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         step = (x1 - x0) / n
         num_cx = x0 + step * 0.5            # 第一列（今天）中线
         txt_lx = x0 + step * min(1, n - 1)  # 左侧那条竖分割线
-        d.text((num_cx, y - 12), f"{wx['temp']}°", font=font(82, True), fill=0, anchor="ma")
+        d.text((num_cx, y - 14), f"{wx['temp']}°", font=font(84, True), fill=0, anchor="ma")
         # 主天气图标：空心描边版，放大到 58px，中心仍压在左竖线上
         # 垂直居中对齐「描述 + 湿度」两行整体（墨迹 y+10 ~ y+78，中线 y+44）
-        ICON_BIG = 56
+        ICON_BIG = 58
         # 主图标不居中压线，改成「图标左侧 = 下方左竖分割线」
-        stroke_icon(d, txt_lx, y + 14, ICON_BIG, wx.get("code", 3),
+        stroke_icon(d, txt_lx, y + 15, ICON_BIG, wx.get("code", 3),
                     ICON_W, tint=ICON_TINT)
         t_x = txt_lx + ICON_BIG + 12
         # 天气描述与湿度/体感：单行 22px 向右还有足够空间
-        d.text((t_x, y + 8), wx["desc"], font=font(31, True), fill=0, anchor="la")
-        d.text((t_x, y + 50), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°",
-               font=font(21), fill=45, anchor="la")
-        y += 82
+        d.text((t_x, y + 8), wx["desc"], font=font(32, True), fill=0, anchor="la")
+        d.text((t_x, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°",
+               font=font(22), fill=45, anchor="la")
+        y += 90
 
         # 三日趋势：日期行 + 小图标 + 温度数字（无描述文字、无温度条）
         if cols:
-            ICON_S = 44
+            ICON_S = 46
             for i, day in enumerate(cols):
                 cx2 = x0 + step * i + step / 2
                 d.text((cx2, y), f"{day['label']} {day['date']} 周{day['week']}",
                        font=font(16), fill=115, anchor="ma")
-                stroke_icon(d, cx2 - ICON_S / 2, y + 20, ICON_S, day.get("code", 3),
+                stroke_icon(d, cx2 - ICON_S / 2, y + 26, ICON_S, day.get("code", 3),
                             SMALL_T, tint=SMALL_TINT)
-                d.text((cx2, y + 66), f"{day['tmin']}° ~ {day['tmax']}°",
+                d.text((cx2, y + 74), f"{day['tmin']}° ~ {day['tmax']}°",
                        font=font(21, True), fill=25, anchor="ma")
             for i in range(1, len(cols)):
                 lx = x0 + step * i
-                d.line([(lx, y + 14), (lx, y + 86)], fill=212, width=1)
-            y += 90
+                d.line([(lx, y + 18), (lx, y + 94)], fill=212, width=1)
+            y += 104
     else:
         d.text((x0, y), "天气数据不可用", font=font(26), fill=90)
         y += 92
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
     # ---- 空气质量 ----
-    y += 2
+    y += 3
     air = data.get("air")
     d.text((x0, y), "空气质量 · 西安", font=font(19), fill=115)
-    y += 20
+    y += 22
     if air:
-        f_aqi = font(50, True)
+        f_aqi = font(52, True)
         d.text((x0 - 2, y), f"{air['aqi']}", font=f_aqi, fill=0)
         aqi_w = d.textlength(f"{air['aqi']}", font=f_aqi)
-        f_lv = font(24, True)
+        f_lv = font(25, True)
         d.text((x0 + aqi_w + 12, y + 14), air["level"], font=f_lv, fill=0)
         advice = AQI_ADVICE.get(air["level"], "")
         if advice:
@@ -487,7 +487,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         # 四段色阶刻度
         bands = [(0, 50, "优", 246), (50, 100, "良", 208),
                  (100, 150, "轻度", 145), (150, 300, "中重", 55)]
-        bar_top, bar_h, tot = y + 8, 13, x1 - x0
+        bar_top, bar_h, tot = y + 8, 14, x1 - x0
         for lo, hi, name, fill in bands:
             sx = x0 + tot * lo / 300
             ex = x0 + tot * min(hi, 300) / 300
@@ -500,7 +500,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         d.text((x0, bar_top + bar_h + 6),
                f"PM2.5 {air['pm25']} μg/m³    PM10 {air['pm10']} μg/m³",
                font=font(18), fill=55)
-        y = bar_top + bar_h + 36
+        y = bar_top + bar_h + 32
     else:
         d.text((x0, y), "空气质量数据不可用", font=font(26), fill=90)
         y += 92
@@ -520,7 +520,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     f_name, f_val, f_sub = font(20, True), font(20, True), font(14)
     f_unit = font(13)
     for i, q in enumerate(qs):
-        ry = row_top + i * 34
+        ry = row_top + i * 38
         # 名称只显示主名（"黄金(元/克)" → "黄金"），单位单独用 13px 灰字跟在数值后
         name = q["label"].split("(")[0]
         unit = q["label"][q["label"].find("(") + 1:q["label"].find(")")] if "(" in q["label"] else ""
@@ -551,14 +551,14 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
             tail = "就是今天"
         else:
             tail = f"已过 {-days} 天"
-        ry = row_top + i * 34
+        ry = row_top + i * 38
         d.text((ccol_x, ry), item["name"], font=f_name, fill=0)
         d.text((ccol_x + d.textlength(item["name"], f_name) + 8, ry + 6),
                item["date"], font=f_sub, fill=115)
         d.text((x1, ry), tail, font=f_name, fill=0, anchor="ra")
 
-    d.line([(split_x, row_top - 4), (split_x, row_top + 64)], fill=200, width=1)
-    y = row_top + 68
+    d.line([(split_x, row_top - 4), (split_x, row_top + 70)], fill=200, width=1)
+    y = row_top + 72
     y += 8
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
@@ -566,15 +566,15 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     y += 3
     news = data.get("news") or {"title": "暂无新闻", "source": ""}
     d.text((x0, y), f"今日头条 · {news['source']}".rstrip(" ·"), font=font(19), fill=115)
-    y += 19
+    y += 22
     f_news = font(21)
     for line in wrap(d, news["title"], f_news, W - 2 * x0)[:2]:
         d.text((x0, y), line, font=f_news, fill=20)
-        y += 27
+        y += 30
 
     # ---- 页脚 ----
     # 紧跟在新闻下方，不再固定贴底部，避免和「今日头条」之间出现大段空白
-    fy = y + 9
+    fy = y + 12
     d.line([(x0, fy), (x1, fy)], fill=195, width=1)
     note = f"更新 {now.strftime('%H:%M')} · 每 {cfg['refresh_seconds'] // 60} 分钟自动刷新"
     if data.get("stale"):
@@ -583,10 +583,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
 
     os.makedirs(OUT_DIR, exist_ok=True)
     if not with_clock:
-        # 只裁到最后一行墨迹下方 16px，不保留整块空白画布：
-        # 这样整页高度 = 时钟区 + 实际内容高度，Kindle 浏览器视口偏矮时也不会切掉头条第二行
-        bottom = min(H, int(fy + 8 + 22 + 16))
-        img = img.crop((0, CLOCK_CROP_TOP, W, max(bottom, CLOCK_CROP_TOP + 200)))
+        img = img.crop((0, CLOCK_CROP_TOP, W, H))
     path = os.path.join(OUT_DIR, out_name)
     img.save(path, "PNG", optimize=True)
     return path
