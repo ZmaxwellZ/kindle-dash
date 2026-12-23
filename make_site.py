@@ -22,6 +22,62 @@ DIST = os.path.join(BASE, "dist")
 # 时钟区总高度（含顶到第一条分隔线）。图片被裁掉 176px，网页补回 176px。
 CLOCK_BLOCK_H = 170
 
+# 行情实时覆盖层：网页端用 JSONP 直取东方财富，60 秒一刷，绕开图片 10 分钟一批的限制
+QUOTE_CODES = [("1.000001", "上证", ""), ("118.AUTD", "黄金", "元/克")]
+
+QUOTE_CSS = """
+#wrap{position:relative;width:600px;height:%(img_h)dpx;}
+.q{position:absolute;display:none;white-space:nowrap;background:#fff;
+   font-family:Arial,'Helvetica Neue',Helvetica,sans-serif;
+   line-height:26px;height:26px;overflow:hidden;}
+.qv{font-size:20px;font-weight:bold;color:#000;}
+.qu{font-size:13px;color:#6e6e6e;margin-left:5px;}
+.qc{font-size:14px;margin-left:8px;}
+.qc.up{color:#282828;}
+.qc.dn{color:#464646;}
+"""
+
+QUOTE_JS = """
+  // ---- 行情：JSONP 直取东方财富，60 秒刷新（图片里的行情是 10 分钟一批的旧值，成功后盖掉） ----
+  var Q=[{code:'1.000001',unit:''},{code:'118.AUTD',unit:'元/克'}];
+  function fmt(v,sep){
+    var s=(Math.round(v*100)/100).toFixed(2), p=s.split('.');
+    if(sep){ p[0]=p[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g,','); }
+    return p[0]+'.'+p[1];
+  }
+  function getQuote(i,tries){
+    var done=false, s=document.createElement('script');
+    var cb='qz'+i+'_'+(new Date()).getTime();
+    window[cb]=function(r){
+      done=true;
+      try{
+        var dd=r&&r.data;
+        if(dd&&dd.f43!==undefined&&dd.f43>0){
+          var box=document.getElementById('q'+i);
+          var px=Math.round(dd.f43)/100, pct=Math.round(dd.f170)/100;
+          box.getElementsByTagName('span')[0].innerHTML=fmt(px,i===0);
+          box.getElementsByTagName('span')[1].innerHTML=Q[i].unit;
+          var c=box.getElementsByTagName('span')[2];
+          c.className='qc'+(pct>=0?' up':' dn');
+          c.innerHTML=(pct>=0?'\\u25b2':'\\u25bc')+Math.abs(pct).toFixed(2)+'%';
+          box.style.display='block';
+        }
+      }catch(e){}
+    };
+    function retry(){
+      if(done) return;
+      if((tries||0)<3){ setTimeout(function(){getQuote(i,(tries||0)+1);},5000); }
+    }
+    s.onerror=retry; s.onload=function(){ setTimeout(retry,1500); };
+    s.src='https://push2.eastmoney.com/api/qt/stock/get?secid='+Q[i].code+
+          '&fields=f43,f170,f58&cb='+cb+'&_='+(new Date()).getTime();
+    document.body.appendChild(s);
+    setTimeout(function(){ try{document.body.removeChild(s);}catch(e){} },15000);
+  }
+  function allQuotes(){ for(var i=0;i<Q.length;i++){ getQuote(i,0); } }
+  try{ allQuotes(); setInterval(allQuotes,60000); }catch(e){}
+"""
+
 HTML = """<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8">
@@ -35,11 +91,15 @@ html,body{{margin:0;padding:0;background:#fff;}}
 #t{{font-size:104px;line-height:112px;font-weight:bold;}}
 #d{{font-size:25px;line-height:38px;color:#2d2d2d;}}
 #p{{display:block;width:600px;height:{img_h}px;border:0;}}
+{quote_css}
 </style>
 </head>
 <body>
 <div id="clock"><div id="t">--:--</div><div id="d">&nbsp;</div></div>
+<div id="wrap">
 <img id="p" src="dashboard.png" width="600" height="{img_h}" alt="dashboard">
+{quote_html}
+</div>
 <script>
 (function(){{
   var W=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
@@ -86,6 +146,7 @@ html,body{{margin:0;padding:0;background:#fff;}}
   setInterval(sync,600000);
   // 每次重载都换地址取图，绕开 Pages 的 10 分钟缓存
   p.src='dashboard.png?v='+(new Date()).getTime();
+{quote_js}
 }})();
 </script>
 </body></html>
@@ -109,8 +170,28 @@ def main():
 
     os.makedirs(DIST, exist_ok=True)
     shutil.copy(src, os.path.join(DIST, "dashboard.png"))
+
+    # 行情覆盖层：坐标来自 dashboard.py 渲染时落盘的 quote_layout.json
+    quote_html = ""
+    lay_path = os.path.join(BASE, "out", "quote_layout.json")
+    if os.path.exists(lay_path):
+        with open(lay_path, encoding="utf-8") as f:
+            lay = json.load(f)
+        parts = []
+        for i, r in enumerate(lay.get("rows", [])[:len(QUOTE_CODES)]):
+            unit = QUOTE_CODES[i][2]
+            parts.append(
+                '<div class="q" id="q%d" style="left:%dpx;top:%dpx;width:%dpx">'
+                '<span class="qv">--</span><span class="qu">%s</span>'
+                '<span class="qc"></span></div>'
+                % (i, r["x"] - 1, r["y"] - 1, r["right"] - r["x"] + 6, unit))
+        quote_html = "\n".join(parts)
+
     with open(os.path.join(DIST, "index.html"), "w", encoding="utf-8") as f:
-        f.write(HTML.format(refresh=refresh, clock_h=CLOCK_BLOCK_H - 8, img_h=h))
+        f.write(HTML.format(refresh=refresh, clock_h=CLOCK_BLOCK_H - 8, img_h=h,
+                            quote_css=QUOTE_CSS % {"img_h": h},
+                            quote_html=quote_html,
+                            quote_js=QUOTE_JS))
     # 给页面对时用的小文件，页面只关心它的响应头 Date
     with open(os.path.join(DIST, "tick.txt"), "w", encoding="utf-8") as f:
         f.write("ok\n")

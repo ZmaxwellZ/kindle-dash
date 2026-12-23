@@ -519,6 +519,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     qs = (data.get("quotes") or [])[:2]
     f_name, f_val, f_sub = font(20, True), font(20, True), font(14)
     f_unit = font(13)
+    qrows = []          # 供网页端覆盖实时行情用（记录每行数值的起点）
     for i, q in enumerate(qs):
         ry = row_top + i * 38
         # 名称只显示主名（"黄金(元/克)" → "黄金"），单位单独用 13px 灰字跟在数值后
@@ -528,6 +529,9 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         lw = d.textlength(name, f_name)
         d.text((x0 + lw + 8, ry), q["value"], font=f_val, fill=0)
         vw = d.textlength(q["value"], f_val)
+        vx = x0 + lw + 8
+        qrows.append({"x": int(vx), "y": int(ry), "h": 30,
+                      "right": int(split_x - 6)})
         nx = x0 + lw + 8 + vw
         if unit:
             d.text((nx + 5, ry + 7), unit, font=f_unit, fill=110)
@@ -586,6 +590,15 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         img = img.crop((0, CLOCK_CROP_TOP, W, H))
     path = os.path.join(OUT_DIR, out_name)
     img.save(path, "PNG", optimize=True)
+    # 行情行坐标（裁切后坐标系），供 make_site.py 生成 HTML 实时行情覆盖层
+    off = 0 if with_clock else CLOCK_CROP_TOP
+    try:
+        with open(os.path.join(OUT_DIR, "quote_layout.json"), "w", encoding="utf-8") as f:
+            json.dump({"rows": [{"x": r["x"], "y": r["y"] - off,
+                                 "h": r["h"], "right": r["right"]} for r in qrows],
+                       "img_w": W, "img_h": img.size[1]}, f, ensure_ascii=False)
+    except Exception:
+        pass
     return path
 
 
