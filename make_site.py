@@ -101,8 +101,9 @@ BOX_CSS = """
 .ov{position:absolute;display:none;background:#fff;white-space:nowrap;
     font-family:Arial,'Helvetica Neue',Helvetica,sans-serif;
     line-height:1;overflow:visible;}
+.ov .in{display:inline-block;position:relative;white-space:nowrap;}
+.ov.pre .in{white-space:pre;}
 .ov .adv{font-size:20px;font-weight:normal;color:#464646;margin-left:16px;}
-.ov.pre{white-space:pre;}
 #aqptr{position:absolute;display:none;width:0;height:0;
        border-left:5px solid transparent;border-right:5px solid transparent;
        border-bottom:7px solid #000;}
@@ -124,7 +125,7 @@ BOX_STYLE = {
 }
 
 BOX_ORDER = ["wx_temp", "wx_desc", "wx_feels", "wx_d0", "wx_d1", "wx_d2",
-             "air_aqi", "air_lv", "air_usaqi", "air_pm", "footer"]
+             "air_aqi", "air_usaqi", "air_lv", "air_pm", "footer"]
 
 BOX_JS = r"""
   // ---- 天气 / 空气质量 / 页脚：网页直取 open-meteo，30 分钟一刷 ----
@@ -137,23 +138,30 @@ BOX_JS = r"""
 
   function gid(i){ return document.getElementById(i); }
 
-  // 覆盖层同样按“基线实测”落位，规避 Kindle 回退字体的度量差异
+  // 白底框固定为图片里的那块矩形（尺寸不随字体变），只把框里的文字平移到底图基线上
   function placeBox(b){
     if(!b||b.getAttribute('ok')||b.style.display==='none') return;
     var base=parseFloat(b.getAttribute('data-base'));
-    if(isNaN(base)) return;
+    var y=parseFloat(b.getAttribute('data-y'));
+    if(isNaN(base)||isNaN(y)) return;
+    var inb=b.getElementsByTagName('span')[0];
+    if(!inb) return;
     var probe=document.createElement('span');
     probe.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline;';
     b.appendChild(probe);
     var off=0;
     try{ off=probe.getBoundingClientRect().top-b.getBoundingClientRect().top; }catch(e){}
     b.removeChild(probe);
-    if(off>2){ b.style.top=(base-off)+'px'; b.setAttribute('ok','1'); }
+    if(off>2){
+      inb.style.top=((base-y)-off)+'px';   // 文字基线下移/上移到 base
+      b.setAttribute('ok','1');
+    }
   }
 
   function setBox(id,html){
     var b=gid(id); if(!b) return;
-    b.innerHTML=html;
+    var inb=b.getElementsByTagName('span')[0];
+    if(inb){ inb.innerHTML=html; } else { b.innerHTML='<span class="in">'+html+'</span>'; }
     b.style.display='block';
     placeBox(b);
   }
@@ -396,10 +404,11 @@ def main():
             extra = ""
             if b.get("after"):
                 extra = ' data-after="%s" data-gap="%d"' % (b["after"], b.get("gap", 0))
-            bp.append('<div class="ov%s" id="%s" data-base="%d"%s style="left:%dpx;top:%dpx;'
-                      'width:%dpx;text-align:%s;%s"></div>'
+            bp.append('<div class="ov%s" id="%s" data-base="%d" data-y="%d"%s style="left:%dpx;top:%dpx;'
+                      'width:%dpx;height:%dpx;text-align:%s;%s">'
+                      '<span class="in"></span></div>'
                       % (" pre" if bid in ("wx_feels", "air_pm") else "",
-                         bid, b["base"], extra, left, b["y"], b["w"], align,
+                         bid, b["base"], b["y"], extra, left, b["y"], b["w"], b["h"], align,
                          BOX_STYLE.get(bid, "")))
         box_html = "\n".join(bp)
 
