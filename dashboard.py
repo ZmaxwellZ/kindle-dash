@@ -400,7 +400,7 @@ def wrap(draw, text, fnt, max_w):
 
 # 时钟区（大时间 + 日期 + 分隔线）在整张 600x800 里占据的像素高度。
 # --no-clock 模式会把这一段裁掉，交给网页用 HTML 实时显示。
-CLOCK_CROP_TOP = 176
+CLOCK_CROP_TOP = 170
 
 
 def render(cfg, data, with_clock=True, out_name="dashboard.png"):
@@ -435,9 +435,10 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         # 主天气图标：空心描边版，放大到 58px，中心仍压在左竖线上
         # 垂直居中对齐「描述 + 湿度」两行整体（墨迹 y+10 ~ y+78，中线 y+44）
         ICON_BIG = 58
-        stroke_icon(d, txt_lx - ICON_BIG / 2, y + 15, ICON_BIG, wx.get("code", 3),
+        # 主图标不居中压线，改成「图标左侧 = 下方左竖分割线」
+        stroke_icon(d, txt_lx, y + 15, ICON_BIG, wx.get("code", 3),
                     ICON_W, tint=ICON_TINT)
-        t_x = txt_lx + 40
+        t_x = txt_lx + ICON_BIG + 12
         # 天气描述与湿度/体感：单行 22px 向右还有足够空间
         d.text((t_x, y + 8), wx["desc"], font=font(32, True), fill=0, anchor="la")
         d.text((t_x, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°",

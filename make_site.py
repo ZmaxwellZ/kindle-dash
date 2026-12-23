@@ -20,7 +20,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(BASE, "dist")
 
 # 时钟区总高度（含顶到第一条分隔线）。图片被裁掉 176px，网页补回 176px。
-CLOCK_BLOCK_H = 176
+CLOCK_BLOCK_H = 170
 
 HTML = """<!DOCTYPE html>
 <html><head>
@@ -30,17 +30,15 @@ HTML = """<!DOCTYPE html>
 <title>看板</title>
 <style>
 html,body{{margin:0;padding:0;background:#fff;}}
-#clock{{padding-top:10px;height:{clock_h}px;overflow:hidden;
+#clock{{padding-top:8px;height:{clock_h}px;overflow:hidden;
        text-align:center;font-family:Arial,Helvetica,sans-serif;color:#000;}}
 #t{{font-size:104px;line-height:112px;font-weight:bold;}}
 #d{{font-size:25px;line-height:38px;color:#2d2d2d;}}
-#rule{{height:2px;background:#8c8c8c;margin:0 32px 6px 32px;}}
 #p{{display:block;width:600px;height:{img_h}px;border:0;}}
 </style>
 </head>
 <body>
 <div id="clock"><div id="t">--:--</div><div id="d">&nbsp;</div></div>
-<div id="rule"></div>
 <img id="p" src="dashboard.png" width="600" height="{img_h}" alt="dashboard">
 <script>
 (function(){{
@@ -112,7 +110,7 @@ def main():
     os.makedirs(DIST, exist_ok=True)
     shutil.copy(src, os.path.join(DIST, "dashboard.png"))
     with open(os.path.join(DIST, "index.html"), "w", encoding="utf-8") as f:
-        f.write(HTML.format(refresh=refresh, clock_h=CLOCK_BLOCK_H - 10, img_h=h))
+        f.write(HTML.format(refresh=refresh, clock_h=CLOCK_BLOCK_H - 8, img_h=h))
     # 给页面对时用的小文件，页面只关心它的响应头 Date
     with open(os.path.join(DIST, "tick.txt"), "w", encoding="utf-8") as f:
         f.write("ok\n")
