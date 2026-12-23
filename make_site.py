@@ -29,7 +29,7 @@ QUOTE_CSS = """
 #wrap{position:relative;width:600px;height:%(img_h)dpx;}
 .q{position:absolute;display:none;white-space:nowrap;background:#fff;
    font-family:Arial,'Helvetica Neue',Helvetica,sans-serif;
-   line-height:26px;height:26px;overflow:hidden;}
+   line-height:26px;height:32px;overflow:hidden;}
 .qv{font-size:20px;font-weight:bold;color:#000;}
 .qu{font-size:13px;color:#6e6e6e;margin-left:5px;}
 .qc{font-size:14px;margin-left:8px;}
@@ -184,7 +184,7 @@ def main():
                 '<div class="q" id="q%d" style="left:%dpx;top:%dpx;width:%dpx">'
                 '<span class="qv">--</span><span class="qu">%s</span>'
                 '<span class="qc"></span></div>'
-                % (i, r["x"] - 1, r["y"] - 1, r["right"] - r["x"] + 6, unit))
+                % (i, r["x"] - 1, r["y"] - 3, r["right"] - r["x"] + 6, unit))
         quote_html = "\n".join(parts)
 
     with open(os.path.join(DIST, "index.html"), "w", encoding="utf-8") as f:
