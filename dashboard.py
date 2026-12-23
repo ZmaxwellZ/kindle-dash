@@ -173,10 +173,10 @@ def draw_wx_icon(d, x, y, s, code):
 
 ICON_W = int(os.environ.get("ICON_W", "2"))
 SMALL_S = int(os.environ.get("SMALL_S", "24"))
-SMALL_T = int(os.environ.get("SMALL_T", "1"))
-_st = os.environ.get("SMALL_TINT", "214")
+SMALL_T = int(os.environ.get("SMALL_T", "2"))
+_st = os.environ.get("SMALL_TINT", "")
 SMALL_TINT = None if _st == "" else int(_st)
-_it = os.environ.get("ICON_TINT", "214")
+_it = os.environ.get("ICON_TINT", "")
 ICON_TINT = None if _it == "" else int(_it)
 
 
@@ -266,6 +266,41 @@ AQI_ADVICE = {
 }
 
 
+def get_quotes():
+    """新浪行情：上证指数 + 沪金 Au(T+D)，免 key；失败返回空列表"""
+    def fetch_sina(codes):
+        url = "https://hq.sinajs.cn/list=" + ",".join(codes)
+        req = urllib.request.Request(url, headers={
+            "Referer": "https://finance.sina.com.cn",
+            "User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.read().decode("gbk", "ignore")
+
+    try:
+        txt = fetch_sina(["sh000001", "gds_AUTD"])
+    except Exception:
+        return []
+    out = []
+    for line in txt.strip().split("\n"):
+        if "=" not in line:
+            continue
+        key = line.split("=")[0]
+        body = line.split('"')[1] if '"' in line else ""
+        f = body.split(",")
+        try:
+            if "sh000001" in key and len(f) > 5:
+                cur, prev = float(f[3]), float(f[2])
+                out.append({"label": "上证", "value": f"{cur:,.2f}",
+                            "chg": (cur - prev) / prev * 100})
+            elif "gds_AUTD" in key and len(f) > 7:
+                cur, prev = float(f[0]), float(f[7])
+                out.append({"label": "黄金(元/克)", "value": f"{cur:.2f}",
+                            "chg": (cur - prev) / prev * 100})
+        except Exception:
+            continue
+    return out
+
+
 def get_air(lat, lon):
     url = (f"https://air-quality-api.open-meteo.com/v1/air-quality?latitude={lat}"
            f"&longitude={lon}&current=us_aqi,pm2_5,pm10&timezone=Asia%2FShanghai")
@@ -325,6 +360,7 @@ def collect(cfg):
 
     for key, fn, tries in (("weather", lambda: get_weather(cfg["latitude"], cfg["longitude"]), 3),
                            ("air", lambda: get_air(cfg["latitude"], cfg["longitude"]), 3),
+                           ("quotes", get_quotes, 2),
                            ("news", lambda: get_news(cfg["rss"]), 1)):
         try:
             data[key] = retry(fn, tries)
@@ -335,14 +371,14 @@ def collect(cfg):
     if os.path.exists(CACHE_FILE):
         try:
             old = json.load(open(CACHE_FILE, encoding="utf-8"))
-            for key in ("weather", "air", "news"):
+            for key in ("weather", "air", "quotes", "news"):
                 if data.get(key) is None and old.get(key):
                     data[key] = old[key]
                     data["stale"] = True
         except Exception:
             pass
     try:
-        json.dump({k: data[k] for k in ("weather", "air", "news") if data.get(k)},
+        json.dump({k: data[k] for k in ("weather", "air", "quotes", "news") if data.get(k)},
                   open(CACHE_FILE, "w", encoding="utf-8"), ensure_ascii=False)
     except Exception:
         pass
@@ -396,50 +432,33 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         num_cx = x0 + step * 0.5            # 第一列（今天）中线
         txt_lx = x0 + step * min(1, n - 1)  # 左侧那条竖分割线
         d.text((num_cx, y - 14), f"{wx['temp']}°", font=font(84, True), fill=0, anchor="ma")
-        # 主天气图标：空心描边版，垂直居中对齐「描述 + 湿度」两行的整体
-        # 主图标中心压在左竖线上（方案②），描述与湿度整体右移让位
-        stroke_icon(d, txt_lx - 21, y + 24, 42, wx.get("code", 3),
+        # 主天气图标：空心描边版，放大到 58px，中心仍压在左竖线上
+        # 垂直居中对齐「描述 + 湿度」两行整体（墨迹 y+10 ~ y+78，中线 y+44）
+        ICON_BIG = 58
+        stroke_icon(d, txt_lx - ICON_BIG / 2, y + 15, ICON_BIG, wx.get("code", 3),
                     ICON_W, tint=ICON_TINT)
-        t_x = txt_lx + 27
+        t_x = txt_lx + 40
         # 天气描述与湿度/体感：单行 22px 向右还有足够空间
         d.text((t_x, y + 8), wx["desc"], font=font(32, True), fill=0, anchor="la")
         d.text((t_x, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°",
                font=font(22), fill=45, anchor="la")
-        y += 89
+        y += 90
 
-        # 三日趋势：三列样式
+        # 三日趋势：日期行 + 小图标 + 温度数字（无描述文字、无温度条）
         if cols:
-            gmin = min(dd["tmin"] for dd in cols) - 1
-            gmax = max(dd["tmax"] for dd in cols) + 1
-            span = max(gmax - gmin, 1)
-            bw = 104
+            ICON_S = 46
             for i, day in enumerate(cols):
                 cx2 = x0 + step * i + step / 2
                 d.text((cx2, y), f"{day['label']} {day['date']} 周{day['week']}",
                        font=font(16), fill=115, anchor="ma")
-                f_desc = font(20, True)
-                desc_w = d.textlength(day["desc"], f_desc)
-                combo_w = SMALL_S + 7 + desc_w     # 图标 + 间距 + 文字
-                combo_x = cx2 - combo_w / 2        # 整组在本列居中
-                stroke_icon(d, combo_x, y + 16, SMALL_S, day.get("code", 3), SMALL_T, tint=SMALL_TINT)
-                d.text((combo_x + SMALL_S + 7, y + 18), day["desc"], font=f_desc, fill=0)
-                bx, by = cx2 - bw / 2, y + 44
-                mid = by + 5
-                # 端帽式：淡灰轴 + 粗实线区间 + 两端竖端帽
-                d.line([(bx, mid), (bx + bw, mid)], fill=225, width=2)
-                x_a = bx + bw * (day["tmin"] - gmin) / span
-                x_b = bx + bw * (day["tmax"] - gmin) / span
-                if x_b - x_a < 6:
-                    x_b = x_a + 6
-                d.line([(x_a, mid), (x_b, mid)], fill=30, width=4)
-                d.line([(x_a, by), (x_a, by + 10)], fill=30, width=2)
-                d.line([(x_b, by), (x_b, by + 10)], fill=30, width=2)
-                d.text((cx2, y + 55), f"{day['tmin']}° ~ {day['tmax']}°",
+                stroke_icon(d, cx2 - ICON_S / 2, y + 26, ICON_S, day.get("code", 3),
+                            SMALL_T, tint=SMALL_TINT)
+                d.text((cx2, y + 74), f"{day['tmin']}° ~ {day['tmax']}°",
                        font=font(21, True), fill=25, anchor="ma")
             for i in range(1, len(cols)):
                 lx = x0 + step * i
-                d.line([(lx, y + 2), (lx, y + 80)], fill=212, width=1)
-            y += 89
+                d.line([(lx, y + 18), (lx, y + 94)], fill=212, width=1)
+            y += 104
     else:
         d.text((x0, y), "天气数据不可用", font=font(26), fill=90)
         y += 92
@@ -480,19 +499,46 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
         d.text((x0, bar_top + bar_h + 6),
                f"PM2.5 {air['pm25']} μg/m³    PM10 {air['pm10']} μg/m³",
                font=font(18), fill=55)
-        y = bar_top + bar_h + 35
+        y = bar_top + bar_h + 32
     else:
         d.text((x0, y), "空气质量数据不可用", font=font(26), fill=90)
         y += 92
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
-    # ---- 倒数日 ----
+    # ---- 行情 ｜ 倒数日（一行两列，中间竖分隔线） ----
     y += 2
-    d.text((x0, y), "倒数日", font=font(19), fill=115)
+    split_x = x0 + 236          # 竖分隔线
+    ccol_x = split_x + 16       # 右列（倒数日）起点
+    d.text((x0, y), "行情", font=font(19), fill=115)
+    d.text((ccol_x, y), "倒数日", font=font(19), fill=115)
     y += 22
+    row_top = y
+
+    # 左列：行情两行（上证 / 沪金）——与右列同字号：名称/数值 20 粗，次级 14 灰
+    qs = (data.get("quotes") or [])[:2]
+    f_name, f_val, f_sub = font(20, True), font(20, True), font(14)
+    f_unit = font(13)
+    for i, q in enumerate(qs):
+        ry = row_top + i * 38
+        # 名称只显示主名（"黄金(元/克)" → "黄金"），单位单独用 13px 灰字跟在数值后
+        name = q["label"].split("(")[0]
+        unit = q["label"][q["label"].find("(") + 1:q["label"].find(")")] if "(" in q["label"] else ""
+        d.text((x0, ry), name, font=f_name, fill=0)
+        lw = d.textlength(name, f_name)
+        d.text((x0 + lw + 8, ry), q["value"], font=f_val, fill=0)
+        vw = d.textlength(q["value"], f_val)
+        nx = x0 + lw + 8 + vw
+        if unit:
+            d.text((nx + 5, ry + 7), unit, font=f_unit, fill=110)
+            nx += 5 + d.textlength(unit, f_unit)
+        up = q["chg"] >= 0
+        d.text((nx + 8, ry + 6),
+               f"{'▲' if up else '▼'}{abs(q['chg']):.2f}%",
+               font=f_sub, fill=(40 if up else 70))
+
+    # 右列：倒数日两行
     today = now.date()
-    f_bd, f_sm = font(27, True), font(17)
-    for item in cfg.get("countdowns", []):
+    for i, item in enumerate(cfg.get("countdowns", [])):
         try:
             target = datetime.date.fromisoformat(item["date"])
         except Exception:
@@ -504,11 +550,14 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
             tail = "就是今天"
         else:
             tail = f"已过 {-days} 天"
-        d.text((x0, y), item["name"], font=f_bd, fill=0)
-        d.text((x0 + d.textlength(item["name"], font=f_bd) + 10, y + 8),
-               item["date"], font=f_sm, fill=115)
-        d.text((x1, y), tail, font=f_bd, fill=0, anchor="ra")
-        y += 38
+        ry = row_top + i * 38
+        d.text((ccol_x, ry), item["name"], font=f_name, fill=0)
+        d.text((ccol_x + d.textlength(item["name"], f_name) + 8, ry + 6),
+               item["date"], font=f_sub, fill=115)
+        d.text((x1, ry), tail, font=f_name, fill=0, anchor="ra")
+
+    d.line([(split_x, row_top - 4), (split_x, row_top + 70)], fill=200, width=1)
+    y = row_top + 72
     y += 8
     d.line([(x0, y), (x1, y)], fill=140, width=2)
 
@@ -520,11 +569,11 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png"):
     f_news = font(21)
     for line in wrap(d, news["title"], f_news, W - 2 * x0)[:2]:
         d.text((x0, y), line, font=f_news, fill=20)
-        y += 29
+        y += 30
 
     # ---- 页脚 ----
     # 紧跟在新闻下方，不再固定贴底部，避免和「今日头条」之间出现大段空白
-    fy = y + 14
+    fy = y + 12
     d.line([(x0, fy), (x1, fy)], fill=195, width=1)
     note = f"更新 {now.strftime('%H:%M')} · 每 {cfg['refresh_seconds'] // 60} 分钟自动刷新"
     if data.get("stale"):
