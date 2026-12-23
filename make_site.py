@@ -39,7 +39,7 @@ QUOTE_CSS = """
 """
 
 QUOTE_JS = """
-  // ---- 行情：JSONP 直取东方财富，60 秒刷新（图片里的行情是 10 分钟一批的旧值，成功后盖掉） ----
+  // ---- 行情：JSONP 直取东方财富，30 秒刷新（图片里的行情是 cron 那批的旧值，成功后盖掉） ----
   var Q=[{code:'1.000001',unit:''},{code:'118.AUTD',unit:'元/克'}];
   function fmt(v,sep){
     var s=(Math.round(v*100)/100).toFixed(2), p=s.split('.');
@@ -96,8 +96,155 @@ QUOTE_JS = """
   try{ allQuotes(); setInterval(allQuotes,30000); }catch(e){}
 """
 
-HTML = """<!DOCTYPE html>
-<html><head>
+# 天气 / 空气 / 页脚：网页直取 open-meteo，30 分钟一刷；图片只提供版式（图标、色阶条等）
+BOX_CSS = """
+.ov{position:absolute;display:none;background:#fff;white-space:nowrap;
+    font-family:Arial,'Helvetica Neue',Helvetica,sans-serif;
+    line-height:1;overflow:visible;}
+.ov .adv{font-size:20px;font-weight:normal;color:#464646;margin-left:16px;}
+.ov.pre{white-space:pre;}
+#aqptr{position:absolute;display:none;width:0;height:0;
+       border-left:5px solid transparent;border-right:5px solid transparent;
+       border-bottom:7px solid #000;}
+#aqline{position:absolute;display:none;width:2px;background:#fff;}
+"""
+
+BOX_STYLE = {
+    "wx_temp":   "font-size:84px;font-weight:bold;color:#000;",
+    "wx_desc":   "font-size:32px;font-weight:bold;color:#000;",
+    "wx_feels":  "font-size:22px;color:#2d2d2d;",
+    "wx_d0":     "font-size:21px;font-weight:bold;color:#191919;",
+    "wx_d1":     "font-size:21px;font-weight:bold;color:#191919;",
+    "wx_d2":     "font-size:21px;font-weight:bold;color:#191919;",
+    "air_aqi":   "font-size:52px;font-weight:bold;color:#000;",
+    "air_lv":    "font-size:25px;font-weight:bold;color:#000;",
+    "air_usaqi": "font-size:15px;color:#737373;",
+    "air_pm":    "font-size:18px;color:#373737;",
+    "footer":    "font-size:16px;color:#787878;",
+}
+
+BOX_ORDER = ["wx_temp", "wx_desc", "wx_feels", "wx_d0", "wx_d1", "wx_d2",
+             "air_aqi", "air_lv", "air_usaqi", "air_pm", "footer"]
+
+BOX_JS = r"""
+  // ---- 天气 / 空气质量 / 页脚：网页直取 open-meteo，30 分钟一刷 ----
+  var WMO={0:'晴',1:'晴间多云',2:'多云',3:'阴',45:'雾',48:'冻雾',51:'小毛雨',53:'毛毛雨',
+    55:'大毛雨',56:'冻毛雨',57:'冻毛雨',61:'小雨',63:'中雨',65:'大雨',66:'冻雨',67:'冻雨',
+    71:'小雪',73:'中雪',75:'大雪',77:'米雪',80:'阵雨',81:'强阵雨',82:'暴雨',85:'阵雪',
+    86:'强阵雪',95:'雷阵雨',96:'雷雨伴冰雹',99:'强雷雨伴冰雹'};
+  var LAT=__LAT__, LON=__LON__;
+  var BAR={x:__BX__,w:__BW__,top:__BT__,h:__BH__};
+
+  function gid(i){ return document.getElementById(i); }
+
+  // 覆盖层同样按“基线实测”落位，规避 Kindle 回退字体的度量差异
+  function placeBox(b){
+    if(!b||b.getAttribute('ok')||b.style.display==='none') return;
+    var base=parseFloat(b.getAttribute('data-base'));
+    if(isNaN(base)) return;
+    var probe=document.createElement('span');
+    probe.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline;';
+    b.appendChild(probe);
+    var off=0;
+    try{ off=probe.getBoundingClientRect().top-b.getBoundingClientRect().top; }catch(e){}
+    b.removeChild(probe);
+    if(off>2){ b.style.top=(base-off)+'px'; b.setAttribute('ok','1'); }
+  }
+
+  function setBox(id,html){
+    var b=gid(id); if(!b) return;
+    b.innerHTML=html;
+    b.style.display='block';
+    placeBox(b);
+  }
+
+  // AQI 位数会变（三位/两位），名称与“US AQI”跟着 AQI 宽度右移
+  function reflowAfter(id){
+    var b=gid(id); if(!b) return;
+    var a=gid(b.getAttribute('data-after'));
+    if(!a) return;
+    var sp=a.getElementsByTagName('span')[0];
+    var w=sp?sp.offsetWidth:0;
+    b.style.left=(a.offsetLeft+w+parseFloat(b.getAttribute('data-gap')||'0'))+'px';
+  }
+
+  function aqiLevel(a){
+    if(a<=50) return ['优','空气清新，适合户外运动'];
+    if(a<=100) return ['良','空气尚可，正常户外活动'];
+    if(a<=150) return ['轻度污染','敏感人群少户外'];
+    if(a<=200) return ['中度污染','减少外出，戴好口罩'];
+    if(a<=300) return ['重度污染','尽量室内，外出戴口罩'];
+    return ['严重污染','避免外出，关窗净化'];
+  }
+
+  var aqPtr=null, aqLine=null;
+  function drawPtr(aqi){
+    var wrap=gid('wrap'); if(!wrap||!BAR.w) return;
+    if(!aqPtr){
+      aqPtr=document.createElement('div'); aqPtr.id='aqptr'; wrap.appendChild(aqPtr);
+      aqLine=document.createElement('div'); aqLine.id='aqline'; wrap.appendChild(aqLine);
+    }
+    var pos=Math.round(BAR.x+BAR.w*Math.min(aqi,300)/300);
+    aqPtr.style.left=(pos-5)+'px'; aqPtr.style.top=(BAR.top-8)+'px'; aqPtr.style.display='block';
+    aqLine.style.left=(pos-1)+'px'; aqLine.style.top=(BAR.top+1)+'px';
+    aqLine.style.height=(BAR.h-2)+'px'; aqLine.style.display='block';
+  }
+
+  function loadWx(){
+    var x=new XMLHttpRequest();
+    x.open('GET','https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code'+
+      '&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FShanghai&forecast_days=3'+
+      '&_='+((new Date()).getTime()),true);
+    x.onreadystatechange=function(){
+      if(x.readyState!==4||x.status!==200) return;
+      try{
+        var d=JSON.parse(x.responseText), c=d.current, dy=d.daily;
+        setBox('wx_temp',Math.round(c.temperature_2m)+'\u00b0');
+        setBox('wx_desc',WMO[c.weather_code]||'\u2014');
+        var f=Math.round(c.apparent_temperature*10)/10;
+        setBox('wx_feels','\u6e7f\u5ea6 '+c.relative_humidity_2m+'%   \u4f53\u611f '+f.toFixed(1)+'\u00b0');
+        for(var i=0;i<3&&i<dy.time.length;i++){
+          setBox('wx_d'+i,Math.round(dy.temperature_2m_min[i])+'\u00b0 ~ '+
+                 Math.round(dy.temperature_2m_max[i])+'\u00b0');
+        }
+        var n=bjDate();
+        setBox('footer','\u66f4\u65b0 '+pad(n.getUTCHours())+':'+pad(n.getUTCMinutes())+
+               ' \u00b7 \u884c\u60c5 30 \u79d2 \u00b7 \u5929\u6c14 30 \u5206');
+      }catch(e){}
+    };
+    x.send(null);
+  }
+
+  function loadAir(){
+    var x=new XMLHttpRequest();
+    x.open('GET','https://air-quality-api.open-meteo.com/v1/air-quality?latitude='+LAT+'&longitude='+LON+
+      '&current=us_aqi,pm2_5,pm10&timezone=Asia%2FShanghai&_='+((new Date()).getTime()),true);
+    x.onreadystatechange=function(){
+      if(x.readyState!==4||x.status!==200) return;
+      try{
+        var c=JSON.parse(x.responseText).current;
+        var aqi=Math.round(c.us_aqi);
+        setBox('air_aqi','<span class="aqv">'+aqi+'</span>');
+        reflowAfter('air_lv'); reflowAfter('air_usaqi');
+        var lv=aqiLevel(aqi);
+        setBox('air_lv','<span class="lv">'+lv[0]+'</span><span class="adv">'+lv[1]+'</span>');
+        setBox('air_usaqi','US AQI');
+        setBox('air_pm','PM2.5 '+c.pm2_5.toFixed(1)+' \u03bcg/m\u00b3    PM10 '+
+               c.pm10.toFixed(1)+' \u03bcg/m\u00b3');
+        drawPtr(aqi);
+      }catch(e){}
+    };
+    x.send(null);
+  }
+
+  loadWx(); loadAir();
+  setInterval(loadWx,1800000);
+  setInterval(loadAir,1800000);
+"""
+
+
+HTML = """<!DOCTYPE html><html><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=600">
 <title>看板</title>
@@ -109,6 +256,7 @@ html,body{{margin:0;padding:0;background:#fff;}}
 #d{{font-size:25px;line-height:38px;color:#2d2d2d;}}
 #p{{display:block;width:600px;height:{img_h}px;border:0;}}
 {quote_css}
+{box_css}
 </style>
 </head>
 <body>
@@ -116,6 +264,7 @@ html,body{{margin:0;padding:0;background:#fff;}}
 <div id="wrap">
 <img id="p" src="dashboard.png" width="600" height="{img_h}" alt="dashboard">
 {quote_html}
+{box_html}
 </div>
 <script>
 (function(){{
@@ -183,6 +332,7 @@ html,body{{margin:0;padding:0;background:#fff;}}
   pollImg();
   setInterval(pollImg,60000);
 {quote_js}
+{box_js}
 }})();
 </script>
 </body></html>
@@ -212,8 +362,11 @@ def main():
     with open(os.path.join(DIST, "ver.txt"), "w", encoding="utf-8") as f:
         f.write(ver + "\n")
 
-    # 行情覆盖层：坐标来自 dashboard.py 渲染时落盘的 quote_layout.json
+    # 行情 + 天气/空气/页脚覆盖层的坐标，都来自 dashboard.py 渲染时落盘的 quote_layout.json
     quote_html = ""
+    box_html = ""
+    boxes = {}
+    bar = {}
     lay_path = os.path.join(BASE, "out", "quote_layout.json")
     if os.path.exists(lay_path):
         with open(lay_path, encoding="utf-8") as f:
@@ -229,16 +382,47 @@ def main():
                    r["right"] - r["x"] + 6, unit))
         quote_html = "\n".join(parts)
 
+        boxes = lay.get("boxes") or {}
+        bar = boxes.get("air_bar") or {}
+        bp = []
+        for bid in BOX_ORDER:
+            b = boxes.get(bid)
+            if not b:
+                continue
+            if b.get("align") == "center":
+                left, align = b["x"] - b["w"] // 2, "center"
+            else:
+                left, align = b["x"], "left"
+            extra = ""
+            if b.get("after"):
+                extra = ' data-after="%s" data-gap="%d"' % (b["after"], b.get("gap", 0))
+            bp.append('<div class="ov%s" id="%s" data-base="%d"%s style="left:%dpx;top:%dpx;'
+                      'width:%dpx;text-align:%s;%s"></div>'
+                      % (" pre" if bid in ("wx_feels", "air_pm") else "",
+                         bid, b["base"], extra, left, b["y"], b["w"], align,
+                         BOX_STYLE.get(bid, "")))
+        box_html = "\n".join(bp)
+
+    box_js = (BOX_JS.replace("__LAT__", str(cfg["latitude"]))
+                    .replace("__LON__", str(cfg["longitude"]))
+                    .replace("__BX__", str(bar.get("x", 0)))
+                    .replace("__BW__", str(bar.get("w", 0)))
+                    .replace("__BT__", str(bar.get("top", 0)))
+                    .replace("__BH__", str(bar.get("h", 0))))
+
     with open(os.path.join(DIST, "index.html"), "w", encoding="utf-8") as f:
         f.write(HTML.format(clock_h=CLOCK_BLOCK_H - 8, img_h=h,
                             quote_css=QUOTE_CSS % {"img_h": h},
+                            box_css=BOX_CSS,
                             quote_html=quote_html,
-                            quote_js=QUOTE_JS))
+                            box_html=box_html,
+                            quote_js=QUOTE_JS,
+                            box_js=box_js))
     # 给页面对时用的小文件，页面只关心它的响应头 Date
     with open(os.path.join(DIST, "tick.txt"), "w", encoding="utf-8") as f:
         f.write("ok\n")
 
-    print("站点已生成: %s  图片 %dx%d + 时钟区 %dpx = %d  图片轮询 60s / 行情 30s"
+    print("站点已生成: %s  图片 %dx%d + 时钟区 %dpx = %d  图片轮询 60s / 行情 30s / 天气空气 30min"
           % (DIST, w, h, CLOCK_BLOCK_H, h + CLOCK_BLOCK_H))
 
 

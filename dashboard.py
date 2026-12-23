@@ -409,6 +409,7 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=Tr
     now = data["time"]
     x0, x1 = 32, W - 32
     y = 16
+    boxes = {}          # 供网页端实时覆盖天气/空气/页脚（write_layout=True 时落盘）
 
     # ---- 时钟 ----
     d.text((W // 2, y), now.strftime("%H:%M"), font=font(104, True), fill=0, anchor="ma")
@@ -431,7 +432,10 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=Tr
         step = (x1 - x0) / n
         num_cx = x0 + step * 0.5            # 第一列（今天）中线
         txt_lx = x0 + step * min(1, n - 1)  # 左侧那条竖分割线
-        d.text((num_cx, y - 14), f"{wx['temp']}°", font=font(84, True), fill=0, anchor="ma")
+        f84 = font(84, True)
+        d.text((num_cx, y - 14), f"{wx['temp']}°", font=f84, fill=0, anchor="ma")
+        boxes["wx_temp"] = {"x": int(num_cx), "y": int(y - 14) - 2, "w": int(step * 0.95),
+                            "h": 96, "align": "center", "base": int(y - 14 + f84.getmetrics()[0])}
         # 主天气图标：空心描边版，放大到 58px，中心仍压在左竖线上
         # 垂直居中对齐「描述 + 湿度」两行整体（墨迹 y+10 ~ y+78，中线 y+44）
         ICON_BIG = 58
@@ -440,14 +444,20 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=Tr
                     ICON_W, tint=ICON_TINT)
         t_x = txt_lx + ICON_BIG + 12
         # 天气描述与湿度/体感：单行 22px 向右还有足够空间
-        d.text((t_x, y + 8), wx["desc"], font=font(32, True), fill=0, anchor="la")
-        d.text((t_x, y + 52), f"湿度 {wx['humidity']}%   体感 {wx['feels']}°",
-               font=font(22), fill=45, anchor="la")
+        f_desc, f_feel = font(32, True), font(22)
+        d.text((t_x, y + 8), wx["desc"], font=f_desc, fill=0, anchor="la")
+        boxes["wx_desc"] = {"x": int(t_x) - 2, "y": int(y + 8) - 4, "w": int(x1 - t_x) + 4,
+                            "h": 44, "align": "left", "base": int(y + 8 + f_desc.getmetrics()[0])}
+        feels_txt = f"湿度 {wx['humidity']}%   体感 {wx['feels']}°"
+        d.text((t_x, y + 52), feels_txt, font=f_feel, fill=45, anchor="la")
+        boxes["wx_feels"] = {"x": int(t_x) - 2, "y": int(y + 52) - 4, "w": int(x1 - t_x) + 4,
+                             "h": 34, "align": "left", "base": int(y + 52 + f_feel.getmetrics()[0])}
         y += 90
 
         # 三日趋势：日期行 + 小图标 + 温度数字（无描述文字、无温度条）
         if cols:
             ICON_S = 46
+            f_day = font(21, True)
             for i, day in enumerate(cols):
                 cx2 = x0 + step * i + step / 2
                 d.text((cx2, y), f"{day['label']} {day['date']} 周{day['week']}",
@@ -455,7 +465,10 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=Tr
                 stroke_icon(d, cx2 - ICON_S / 2, y + 26, ICON_S, day.get("code", 3),
                             SMALL_T, tint=SMALL_TINT)
                 d.text((cx2, y + 74), f"{day['tmin']}° ~ {day['tmax']}°",
-                       font=font(21, True), fill=25, anchor="ma")
+                       font=f_day, fill=25, anchor="ma")
+                boxes["wx_d%d" % i] = {"x": int(cx2), "y": int(y + 74) - 3,
+                                       "w": int(step) - 6, "h": 34, "align": "center",
+                                       "base": int(y + 74 + f_day.getmetrics()[0])}
             for i in range(1, len(cols)):
                 lx = x0 + step * i
                 d.line([(lx, y + 18), (lx, y + 94)], fill=212, width=1)
@@ -474,6 +487,8 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=Tr
         f_aqi = font(52, True)
         d.text((x0 - 2, y), f"{air['aqi']}", font=f_aqi, fill=0)
         aqi_w = d.textlength(f"{air['aqi']}", font=f_aqi)
+        boxes["air_aqi"] = {"x": int(x0 - 2), "y": int(y) - 8, "w": 132, "h": 66,
+                            "align": "left", "base": int(y + f_aqi.getmetrics()[0])}
         f_lv = font(25, True)
         d.text((x0 + aqi_w + 12, y + 14), air["level"], font=f_lv, fill=0)
         advice = AQI_ADVICE.get(air["level"], "")
@@ -482,6 +497,14 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=Tr
             d.text((x0 + aqi_w + 12 + lv_w + 16, y + 18), advice,
                    font=font(20), fill=70)
         d.text((x0 + aqi_w + 12, y + 44), "US AQI", font=font(15), fill=115)
+        boxes["air_lv"] = {"x": int(x0 + aqi_w + 12) - 2, "y": int(y + 14) - 4,
+                           "w": int(x1 - (x0 + aqi_w + 12)) + 2, "h": 36, "align": "left",
+                           "base": int(y + 14 + f_lv.getmetrics()[0]),
+                           "after": "air_aqi", "gap": 14}
+        boxes["air_usaqi"] = {"x": int(x0 + aqi_w + 12), "y": int(y + 44) - 3,
+                              "w": 80, "h": 22, "align": "left",
+                              "base": int(y + 44 + font(15).getmetrics()[0]),
+                              "after": "air_aqi", "gap": 14}
         y += 58
 
         # 四段色阶刻度
@@ -495,11 +518,17 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=Tr
             d.text(((sx + ex) / 2, bar_top + bar_h / 2), name, font=font(12),
                    fill=(255 if fill < 120 else 70), anchor="mm")
         pos = x0 + tot * min(air["aqi"], 300) / 300
-        d.line([(pos, bar_top + 1), (pos, bar_top + bar_h - 1)], fill=255, width=2)
-        d.polygon([(pos - 5, bar_top - 1), (pos + 5, bar_top - 1), (pos, bar_top - 8)], fill=0)
+        if not write_layout:      # 网页端会按实时 AQI 自己画指针，图片里就不画旧位置了
+            d.line([(pos, bar_top + 1), (pos, bar_top + bar_h - 1)], fill=255, width=2)
+            d.polygon([(pos - 5, bar_top - 1), (pos + 5, bar_top - 1), (pos, bar_top - 8)], fill=0)
+        boxes["air_bar"] = {"x": int(x0), "w": int(tot), "top": int(bar_top), "h": int(bar_h)}
+        f_pm = font(18)
         d.text((x0, bar_top + bar_h + 6),
                f"PM2.5 {air['pm25']} μg/m³    PM10 {air['pm10']} μg/m³",
-               font=font(18), fill=55)
+               font=f_pm, fill=55)
+        boxes["air_pm"] = {"x": int(x0) - 2, "y": int(bar_top + bar_h + 6) - 4,
+                           "w": int(x1 - x0) + 4, "h": 28, "align": "left",
+                           "base": int(bar_top + bar_h + 6 + f_pm.getmetrics()[0])}
         y = bar_top + bar_h + 32
     else:
         d.text((x0, y), "空气质量数据不可用", font=font(26), fill=90)
@@ -584,7 +613,10 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=Tr
     note = f"更新 {(stamp_time or now).strftime('%H:%M')} · 行情 30 秒刷新"
     if data.get("stale"):
         note += " · 缓存数据"
-    d.text((W // 2, fy + 8), note, font=font(16), fill=120, anchor="ma")
+    f_foot = font(16)
+    d.text((W // 2, fy + 8), note, font=f_foot, fill=120, anchor="ma")
+    boxes["footer"] = {"x": W // 2, "y": int(fy + 8) - 4, "w": W - 40, "h": 28,
+                       "align": "center", "base": int(fy + 8 + f_foot.getmetrics()[0])}
 
     os.makedirs(OUT_DIR, exist_ok=True)
     if not with_clock:
@@ -594,11 +626,22 @@ def render(cfg, data, with_clock=True, out_name="dashboard.png", write_layout=Tr
     # 行情行坐标（裁切后坐标系），供 make_site.py 生成 HTML 实时行情覆盖层
     off = 0 if with_clock else CLOCK_CROP_TOP
     if write_layout:
+        bl = {}
+        for k, v in boxes.items():
+            b = dict(v)
+            if "y" in b:
+                b["y"] = b["y"] - off
+            if "top" in b:
+                b["top"] = b["top"] - off
+            if "base" in b:
+                b["base"] = b["base"] - off
+            bl[k] = b
         try:
             with open(os.path.join(OUT_DIR, "quote_layout.json"), "w", encoding="utf-8") as f:
                 json.dump({"rows": [{"x": r["x"], "y": r["y"] - off,
                                      "h": r["h"], "base": r["base"] - off,
                                      "right": r["right"]} for r in qrows],
+                           "boxes": bl,
                            "img_w": W, "img_h": img.size[1]}, f, ensure_ascii=False)
         except Exception:
             pass
