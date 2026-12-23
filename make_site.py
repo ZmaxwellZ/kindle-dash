@@ -210,7 +210,7 @@ BOX_JS = r"""
         }
         var n=bjDate();
         setBox('footer','\u66f4\u65b0 '+pad(n.getUTCHours())+':'+pad(n.getUTCMinutes())+
-               ' \u00b7 \u884c\u60c5 30 \u79d2 \u00b7 \u5929\u6c14 30 \u5206');
+               ' \u00b7 \u884c\u60c5 30 \u79d2\u5237\u65b0');
       }catch(e){}
     };
     x.send(null);
